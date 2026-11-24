@@ -1,0 +1,130 @@
+%% PayLink Use Case Diagram
+%% Actors are taken from Stakeholders, User Stories and FR-15..FR-28.
+%% PayLink Management and Regulators are deliberately NOT modeled as actors.
+flowchart LR
+    actorCUSTOMER["Customer<br/>(human user)"]
+    actorAGENT["Agent<br/>(human user)"]
+    actorADMIN["Admin<br/>(human user)"]
+    actorSUPPORT["Support Employee<br/>(human user)"]
+    actorBILLERS["External Billers<br/>(ElectroCo / AquaCo / TopUpNet / NetCo optional)"]
+    actorSMS["SMS Provider<br/>(external system)"]
+
+    subgraph SYSTEM["PayLink system boundary"]
+        direction LR
+
+        subgraph ACCOUNTS["Accounts and Wallet"]
+            direction TB
+            UC1(["Register account with Basic level"])
+            UC2(["Upgrade verification level to Verified"])
+            UC3(["View wallet balances and transaction history"])
+            UC4(["Top up wallet - card or agent cash"])
+            UC23(["Request refund of a completed payment"])
+        end
+
+        subgraph CATALOG["Biller Catalog and Configuration"]
+            direction TB
+            UC5(["View active billers and input fields"])
+            UC24(["Add, edit, enable or disable billers and services"])
+            UC25(["Configure fees, limits and promotions at runtime"])
+        end
+
+        subgraph PAYMENTS["Payment Processing and Integration"]
+            direction TB
+            UC6(["Perform bill inquiry"])
+            UC7(["Calculate service fee and total"])
+            UC8(["Pay bill from wallet"])
+            UC9(["Pay bill on behalf of customer"])
+            UC10(["Validate verification, limits and fraud rules"])
+            UC11(["Hold total amount in wallet"])
+            UC12(["Send payment to biller with unique reference"])
+            UC13(["Finalize payment and record financial entries"])
+            UC15(["Receive asynchronous status callback"])
+            UC16(["Retry and resolve Unknown payments"])
+            UC30(["Exchange daily batch files - NetCo optional"])
+        end
+
+        subgraph ADMIN_SUPPORT["Admin and Support Operations"]
+            direction TB
+            UC17(["Provide settlement file"])
+            UC18(["Reconcile payments with settlement file"])
+            UC19(["Review reconciliation discrepancies"])
+            UC20(["Search payment by reference and view full history"])
+            UC21(["Block or unblock account"])
+            UC22(["Approve customer refund request"])
+            UC26(["View daily totals dashboard"])
+        end
+
+        subgraph NOTIFY_AUDIT["Notifications and Audit"]
+            direction TB
+            UC14(["Notify customer of final outcome"])
+            UC27(["Deliver SMS notification"])
+            UC29(["Retry failed notification up to 3 times"])
+            UC28(["Record audit log for money movement and admin action"])
+        end
+    end
+
+    actorCUSTOMER --- UC1
+    actorCUSTOMER --- UC2
+    actorCUSTOMER --- UC3
+    actorCUSTOMER --- UC4
+    actorCUSTOMER --- UC5
+    actorCUSTOMER --- UC6
+    actorCUSTOMER --- UC8
+    actorCUSTOMER --- UC14
+    actorCUSTOMER --- UC23
+
+    actorAGENT --- UC4
+    actorAGENT --- UC5
+    actorAGENT --- UC6
+    actorAGENT --- UC9
+
+    actorADMIN --- UC24
+    actorADMIN --- UC25
+    actorADMIN --- UC26
+
+    actorSUPPORT --- UC20
+    actorSUPPORT --- UC21
+    actorSUPPORT --- UC22
+    actorSUPPORT --- UC19
+    actorSUPPORT --- UC18
+
+    actorBILLERS --- UC6
+    actorBILLERS --- UC12
+    actorBILLERS --- UC15
+    actorBILLERS --- UC17
+    actorBILLERS --- UC30
+
+    actorSMS --- UC27
+    actorSMS --- UC29
+
+    UC6 -.->|include| UC7
+    UC8 -.->|include| UC7
+    UC9 -.->|include| UC7
+    UC8 -.->|include| UC10
+    UC8 -.->|include| UC11
+    UC8 -.->|include| UC12
+    UC8 -.->|include| UC13
+    UC8 -.->|include| UC14
+    UC8 -.->|include| UC28
+    UC9 -.->|include| UC10
+    UC9 -.->|include| UC11
+    UC9 -.->|include| UC12
+    UC9 -.->|include| UC13
+    UC9 -.->|include| UC14
+    UC9 -.->|include| UC28
+    UC16 -.->|extend| UC12
+    UC18 -.->|include| UC17
+    UC22 -.->|include| UC13
+    UC22 -.->|include| UC14
+    UC29 -.->|extend| UC27
+    UC21 -.->|include| UC28
+    UC24 -.->|include| UC28
+    UC25 -.->|include| UC28
+    UC22 -.->|include| UC28
+
+    classDef human fill:#E8F0FE,stroke:#2C5AA0,color:#102A54;
+    classDef external fill:#FFF3E0,stroke:#B26A00,color:#4A2C00;
+    classDef usecase fill:#FFFFFF,stroke:#37474F,color:#111111;
+    class actorCUSTOMER,actorAGENT,actorADMIN,actorSUPPORT human;
+    class actorBILLERS,actorSMS external;
+    class UC1,UC2,UC3,UC4,UC5,UC6,UC7,UC8,UC9,UC10,UC11,UC12,UC13,UC14,UC15,UC16,UC17,UC18,UC19,UC20,UC21,UC22,UC23,UC24,UC25,UC26,UC27,UC28,UC29,UC30 usecase;

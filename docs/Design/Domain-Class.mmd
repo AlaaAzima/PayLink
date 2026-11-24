@@ -1,0 +1,286 @@
+%% PayLink Domain Class Diagram - conceptual business model
+%% Q1: available and held balances are DERIVED from LedgerEntry records, never stored/overwritten.
+%% HOLD is recorded as an immutable LedgerEntry of type HOLD.
+classDiagram
+    direction LR
+
+    class VerificationLevel {
+        <<enumeration>>
+        BASIC
+        VERIFIED
+    }
+
+    class PaymentState {
+        <<enumeration>>
+        Initiated
+        FundsHeld
+        SentToBiller
+        Completed
+        Rejected
+        Failed
+        Unknown
+        Refunded
+    }
+
+    class LedgerEntryType {
+        <<enumeration>>
+        HOLD
+        FINAL_CHARGE
+        REFUND
+        TOP_UP
+        FEE_CREDIT
+        COMMISSION_CREDIT
+    }
+
+    class Customer {
+        +String customerId
+        +String identifier
+        +String accountStatus
+        +DateTime blockedUntil
+        +String blockReason
+        +DateTime createdAt
+    }
+
+    class Agent {
+        +String agentId
+        +String terminalId
+        +String accountStatus
+        +DateTime blockedUntil
+        +String merchantTier
+    }
+
+    class Admin {
+        +String adminId
+        +String name
+        +String role
+    }
+
+    class SupportEmployee {
+        +String supportId
+        +String name
+        +String role
+    }
+
+    class Wallet {
+        +String walletId
+        +String currency
+        +DateTime createdAt
+        +getAvailableBalance() Decimal
+        +getHeldBalance() Decimal
+    }
+
+    class LedgerEntry {
+        +String entryId
+        +LedgerEntryType entryType
+        +Decimal amount
+        +String currency
+        +String paymentReference
+        +DateTime occurredAt
+    }
+
+    class Payment {
+        +String paymentId
+        +String reference
+        +PaymentState state
+        +Decimal principalAmount
+        +Decimal serviceFee
+        +Decimal totalAmount
+        +String currency
+        +String failureReason
+        +DateTime createdAt
+        +DateTime updatedAt
+    }
+
+    class PaymentStateTransition {
+        +String transitionId
+        +String fromState
+        +String toState
+        +String reason
+        +DateTime occurredAt
+    }
+
+    class IdempotencyKey {
+        +String value
+        +DateTime firstReceivedAt
+        +String cachedResult
+    }
+
+    class BillInquiry {
+        +String inquiryId
+        +String customerInput
+        +Decimal principalAmount
+        +DateTime inquiredAt
+    }
+
+    class Biller {
+        +String billerId
+        +String name
+        +String integrationProtocol
+        +Boolean enabled
+    }
+
+    class BillerService {
+        +String serviceId
+        +String name
+        +String requiredInputFields
+        +Decimal minPayment
+        +Decimal maxPayment
+        +Boolean inquirySupported
+        +Boolean enabled
+    }
+
+    class FeeRule {
+        +String feeRuleId
+        +String calculationType
+        +Decimal fixedAmount
+        +Decimal percentageRate
+        +Decimal minimumFee
+        +Decimal tierThreshold
+        +Decimal tierAmount
+    }
+
+    class Fee {
+        +String feeId
+        +Decimal amount
+        +Boolean promotionApplied
+        +DateTime calculatedAt
+    }
+
+    class Promotion {
+        +String promotionId
+        +DateTime startAt
+        +DateTime endAt
+        +Boolean active
+    }
+
+    class SystemConfig {
+        +String configKey
+        +String configValue
+        +DateTime updatedAt
+    }
+
+    class Commission {
+        +String commissionId
+        +Decimal rate
+        +Decimal amount
+        +String status
+        +DateTime creditedAt
+    }
+
+    class FraudCheck {
+        +String checkId
+        +String checkType
+        +String result
+        +String reason
+        +DateTime evaluatedAt
+    }
+
+    class Notification {
+        +String notificationId
+        +String channel
+        +String status
+        +Integer attemptCount
+        +String messageReference
+        +DateTime createdAt
+    }
+
+    class SettlementRecord {
+        +String settlementId
+        +String fileName
+        +DateTime settledOn
+        +DateTime ingestedAt
+        +Decimal totalSettledAmount
+        +Boolean finalized
+    }
+
+    class SettlementEntry {
+        +String entryId
+        +String paymentReference
+        +Decimal amount
+        +String billerStatus
+    }
+
+    class ReconciliationReport {
+        +String reportId
+        +Date reportDate
+        +Integer matchedCount
+        +Integer discrepancyCount
+        +Decimal totalSettledAmount
+        +DateTime generatedAt
+    }
+
+    class ReconciliationDiscrepancy {
+        +String discrepancyId
+        +String discrepancyType
+        +String status
+        +DateTime detectedAt
+    }
+
+    class RefundRequest {
+        +String refundRequestId
+        +String reason
+        +String status
+        +DateTime requestedAt
+        +DateTime decidedAt
+    }
+
+    class AuditRecord {
+        +String auditId
+        +String actorId
+        +String actorRole
+        +String actionType
+        +String entityType
+        +String entityId
+        +Decimal amount
+        +String reason
+        +DateTime occurredAtUtc
+    }
+
+    Customer "1" --> "1" Wallet : owns
+    Customer "1" --> "1" VerificationLevel : has
+    Customer "1" --> "0..*" Payment : initiates
+    Customer "1" --> "0..*" RefundRequest : submits
+    Customer "1" --> "0..*" Notification : receives
+    Customer "1" --> "0..*" FraudCheck : checked_for
+
+    Agent "1" --> "1" Wallet : has
+    Agent "1" --> "0..*" Payment : assists
+    Agent "1" --> "0..*" Commission : earns
+
+    Admin "1" --> "0..*" Biller : configures
+    Admin "1" --> "0..*" FeeRule : edits
+    Admin "1" --> "0..*" Promotion : activates
+    Admin "1" --> "0..*" SystemConfig : updates
+
+    SupportEmployee "1" --> "0..*" Payment : searches
+    SupportEmployee "1" --> "0..*" Customer : blocks and unblocks
+    SupportEmployee "1" --> "0..*" RefundRequest : approves
+    SupportEmployee "1" --> "0..*" ReconciliationDiscrepancy : reviews
+
+    Wallet "1" --> "0..*" LedgerEntry : balances derived from
+    LedgerEntry "0..*" --> "1" LedgerEntryType : typed as
+
+    Payment "1" --> "0..*" LedgerEntry : produces
+    Payment "1" --> "1" IdempotencyKey : guarded by
+    Payment "1" --> "0..*" PaymentStateTransition : has history
+    Payment "1" --> "1" Biller : submitted to
+    Payment "1" --> "1" BillerService : for service
+    Payment "1" --> "0..1" BillInquiry : based on
+    Payment "1" --> "1" Fee : charges
+    Payment "1" --> "0..1" Commission : generates
+    Payment "1" --> "0..*" FraudCheck : evaluated by
+    Payment "1" --> "0..*" Notification : triggers
+
+    Biller "1" --> "0..*" BillerService : offers
+    Biller "1" --> "0..1" Promotion : may have
+    BillerService "1" --> "1" FeeRule : priced by
+    BillInquiry "1" --> "1" BillerService : targets
+    Fee "1" --> "1" FeeRule : calculated by
+    Commission "1" --> "1" Wallet : credited to
+
+    SettlementRecord "1" --> "1" Biller : received from
+    SettlementRecord "1" --> "0..*" SettlementEntry : contains
+    ReconciliationReport "1" --> "1" SettlementRecord : based on
+    ReconciliationReport "1" --> "0..*" ReconciliationDiscrepancy : flags
+    ReconciliationDiscrepancy "0..*" --> "0..1" Payment : concerns
+    RefundRequest "1" --> "1" Payment : for
