@@ -1,0 +1,55 @@
+%% PayLink - Failed Payment Refund Sequence Diagram
+%% Scope: automatic refund of a FAILED payment. Optional refund of a COMPLETED payment (FR-27) is separate.
+sequenceDiagram
+    autonumber
+    participant C as Customer
+    participant BE as PayLink Backend
+    participant PP as Payment Processing
+    participant W as Wallet / Ledger
+    participant R as Biller / Reconciliation Process
+    participant NS as Notification Service
+
+    Note over BE,PP: FR-27 completed-payment refunds need Support approval and are not part of this flow.
+
+    alt Explicit biller refusal or failed callback
+        R-->>BE: AquaCo error code, TopUpNet failed callback or batch result refused
+        BE->>PP: Record definitive failure result
+        PP->>PP: SentToBiller or Unknown -> Failed
+    else Unknown resolved by nightly reconciliation
+        R-->>BE: Settlement file processed after biller cutoff
+        alt Payment absent from finalized settlement file
+            BE->>PP: Confirm biller never received the payment
+            PP->>PP: Unknown -> Failed
+            Note over PP,R: Q2 / OQ-05: flag the discrepancy in the daily reconciliation report.
+        else Payment present as settled
+            BE->>PP: Unknown -> Completed - no refund
+            Note over BE: A definitive result is required before any money is released.
+        end
+    else No definitive result yet
+        R-->>BE: Still no answer after retries at 1, 5 and 15 minutes
+        BE->>BE: Keep payment in Unknown - funds stay held
+        Note over BE,W: Unknown never transitions directly to Refunded. No refund is released here.
+    end
+
+    opt Payment reached Failed
+        PP->>W: Read HOLD ledger entry for this payment
+        W-->>PP: Held total = principal bill amount + service fee
+        PP->>PP: Failed -> Refunded
+        PP->>W: Append immutable REFUND ledger entry for the full held total
+        W->>W: Derive available balance up and held balance down from ledger entries
+        PP->>PP: Suppress FEE_CREDIT and COMMISSION_CREDIT for this payment
+        Note over PP,W: No PayLink fee income and no agent commission on a failed payment (Q5).
+        PP->>PP: Update payment history with Failed and Refunded transitions and timestamps
+        BE->>NS: Send final failure notification with reason
+        NS-->>C: SMS and push notification
+        opt SMS or push delivery fails
+            NS->>NS: Retry up to 3 times
+            NS->>NS: Mark UNDELIVERED if all retries fail
+        end
+    end
+
+    opt Settlement file lists a payment PayLink has as Failed
+        R-->>BE: Discrepancy detected
+        BE->>BE: Flag in reconciliation report for Support review
+        Note over BE: Hard case 7: no silent state change and no automatic refund on this mismatch.
+    end
