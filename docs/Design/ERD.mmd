@@ -1,0 +1,289 @@
+%% PayLink ER Diagram - relational database structure
+%% Q1: HOLD is an entry_type on LEDGER_ENTRIES; there is no HOLDS balance table.
+%% Q1 entry types: HOLD, FINAL_CHARGE, REFUND, TOP_UP, FEE_CREDIT, COMMISSION_CREDIT.
+%% Available and held balances are derived by filtering/summing LEDGER_ENTRIES.
+%% 25 documented tables matching the Domain Class Diagram.
+erDiagram
+    VERIFICATION_LEVELS ||--o{ CUSTOMERS : classifies
+    CUSTOMERS ||--|| WALLETS : owns
+    AGENTS ||--o| WALLETS : has
+    CUSTOMERS ||--o{ PAYMENTS : initiates
+    AGENTS ||--o{ PAYMENTS : assists
+    SUPPORT_EMPLOYEES ||--o{ CUSTOMERS : blocks_or_unblocks
+    ADMINS ||--o{ BILLERS : configures
+    ADMINS ||--o{ FEE_RULES : edits
+    ADMINS ||--o{ PROMOTIONS : activates
+    ADMINS ||--o{ SYSTEM_CONFIGS : updates
+
+    WALLETS ||--o{ LEDGER_ENTRIES : records
+    PAYMENTS ||--o{ LEDGER_ENTRIES : produces
+    PAYMENTS ||--o| IDEMPOTENCY_KEYS : guarded_by
+    PAYMENTS ||--|{ PAYMENT_STATE_TRANSITIONS : has_history
+
+    BILLERS ||--o{ BILLER_SERVICES : offers
+    BILLER_SERVICES ||--o{ PAYMENTS : selected_for
+    BILLERS ||--o{ PAYMENTS : receives
+    BILLER_SERVICES ||--o{ BILL_INQUIRIES : queried_for
+    CUSTOMERS ||--o{ BILL_INQUIRIES : requests
+    BILL_INQUIRIES ||--o| PAYMENTS : precedes
+    BILLER_SERVICES ||--|| FEE_RULES : priced_by
+    PAYMENTS ||--o| FEES : charges
+    FEE_RULES ||--o{ FEES : calculates
+    BILLERS ||--o{ PROMOTIONS : may_have
+    PAYMENTS ||--o| COMMISSIONS : generates
+    AGENTS ||--o{ COMMISSIONS : earns
+    COMMISSIONS ||--o| WALLETS : credited_to
+
+    CUSTOMERS ||--o{ NOTIFICATIONS : receives
+    PAYMENTS ||--o{ NOTIFICATIONS : triggers
+    BILLERS ||--o{ SETTLEMENT_RECORDS : sends
+    SETTLEMENT_RECORDS ||--o{ SETTLEMENT_ENTRIES : contains
+    SETTLEMENT_RECORDS ||--o| RECONCILIATION_REPORTS : compared_in
+    RECONCILIATION_REPORTS ||--o{ RECONCILIATION_DISCREPANCIES : flags
+    RECONCILIATION_DISCREPANCIES ||--o| PAYMENTS : concerns
+    SUPPORT_EMPLOYEES ||--o{ RECONCILIATION_DISCREPANCIES : reviews
+    CUSTOMERS ||--o{ REFUND_REQUESTS : submits
+    PAYMENTS ||--o| REFUND_REQUESTS : subject_of
+    SUPPORT_EMPLOYEES ||--o| REFUND_REQUESTS : approves
+
+    VERIFICATION_LEVELS {
+        string verification_level_id PK
+        string name
+        decimal daily_limit
+    }
+
+    CUSTOMERS {
+        string customer_id PK
+        string identifier UK
+        string account_status
+        datetime blocked_until
+        string block_reason
+        string verification_level_id FK
+        datetime created_at
+    }
+
+    AGENTS {
+        string agent_id PK
+        string terminal_id UK
+        string account_status
+        datetime blocked_until
+        string merchant_tier
+    }
+
+    ADMINS {
+        string admin_id PK
+        string name
+        string role
+    }
+
+    SUPPORT_EMPLOYEES {
+        string support_id PK
+        string name
+        string role
+    }
+
+    WALLETS {
+        string wallet_id PK
+        string customer_id FK
+        string agent_id FK
+        string currency
+        datetime created_at
+    }
+
+    LEDGER_ENTRIES {
+        string entry_id PK
+        string wallet_id FK
+        string payment_id FK
+        string entry_type
+        decimal amount
+        string currency
+        string payment_reference
+        datetime occurred_at
+    }
+
+    PAYMENTS {
+        string payment_id PK
+        string payment_reference UK
+        string customer_id FK
+        string agent_id FK
+        string biller_id FK
+        string biller_service_id FK
+        string bill_inquiry_id FK
+        string state
+        decimal principal_amount
+        decimal service_fee
+        decimal total_amount
+        string currency
+        string failure_reason
+        datetime created_at
+        datetime updated_at
+    }
+
+    PAYMENT_STATE_TRANSITIONS {
+        string transition_id PK
+        string payment_id FK
+        string from_state
+        string to_state
+        string reason
+        string actor_id
+        datetime occurred_at
+    }
+
+    IDEMPOTENCY_KEYS {
+        string idempotency_key PK
+        string payment_id FK
+        string cached_result
+        datetime first_requested_at
+    }
+
+    BILLERS {
+        string biller_id PK
+        string name
+        string integration_protocol
+        boolean enabled
+    }
+
+    BILLER_SERVICES {
+        string service_id PK
+        string biller_id FK
+        string name
+        string required_input_fields
+        decimal min_payment
+        decimal max_payment
+        boolean inquiry_supported
+        boolean enabled
+    }
+
+    FEE_RULES {
+        string fee_rule_id PK
+        string biller_service_id FK
+        string calculation_type
+        decimal fixed_amount
+        decimal percentage_rate
+        decimal minimum_fee
+        decimal tier_threshold
+        decimal tier_amount
+        datetime updated_at
+    }
+
+    PROMOTIONS {
+        string promotion_id PK
+        string biller_id FK
+        datetime start_at
+        datetime end_at
+        boolean active
+        datetime created_at
+    }
+
+    SYSTEM_CONFIGS {
+        string config_key PK
+        string updated_by_admin_id FK
+        string config_value
+        datetime updated_at
+    }
+
+    FEES {
+        string fee_id PK
+        string payment_id FK
+        string biller_service_id FK
+        string fee_rule_id FK
+        decimal amount
+        string calculation_type
+        boolean promotion_applied
+        datetime calculated_at
+    }
+
+    COMMISSIONS {
+        string commission_id PK
+        string payment_id FK
+        string agent_id FK
+        string wallet_id FK
+        decimal rate
+        decimal amount
+        string status
+        datetime credited_at
+    }
+
+    BILL_INQUIRIES {
+        string inquiry_id PK
+        string customer_id FK
+        string biller_service_id FK
+        string customer_input
+        decimal principal_amount
+        datetime inquired_at
+    }
+
+    NOTIFICATIONS {
+        string notification_id PK
+        string payment_id FK
+        string customer_id FK
+        string channel
+        string status
+        integer attempt_count
+        string message_reference
+        datetime created_at
+        datetime last_attempt_at
+    }
+
+    SETTLEMENT_RECORDS {
+        string settlement_id PK
+        string biller_id FK
+        string file_name
+        datetime settled_on
+        datetime ingested_at
+        datetime settlement_cutoff_at
+        decimal total_settled_amount
+        boolean finalized
+    }
+
+    SETTLEMENT_ENTRIES {
+        string settlement_entry_id PK
+        string settlement_id FK
+        string payment_reference
+        decimal amount
+        string biller_status
+    }
+
+    RECONCILIATION_REPORTS {
+        string report_id PK
+        string biller_id FK
+        string settlement_id FK
+        date report_date
+        integer matched_count
+        integer discrepancy_count
+        decimal total_settled_amount
+        datetime generated_at
+    }
+
+    RECONCILIATION_DISCREPANCIES {
+        string discrepancy_id PK
+        string report_id FK
+        string payment_id FK
+        string assigned_support_id FK
+        string discrepancy_type
+        string status
+        datetime detected_at
+    }
+
+    REFUND_REQUESTS {
+        string refund_request_id PK
+        string payment_id FK
+        string customer_id FK
+        string approved_by_support_id FK
+        string reason
+        string status
+        datetime requested_at
+        datetime decided_at
+    }
+
+    AUDIT_RECORDS {
+        string audit_id PK
+        string actor_id
+        string actor_role
+        string action_type
+        string entity_type
+        string entity_id
+        decimal amount
+        string reason
+        datetime occurred_at_utc
+    }

@@ -1,0 +1,118 @@
+%% PayLink - Pay Bill Sequence Diagram
+%% Main flow plus documented alternative flows. States follow the official lifecycle.
+sequenceDiagram
+    autonumber
+    participant C as Customer
+    participant APP as Mobile Application
+    participant BE as PayLink Backend
+    participant W as Wallet / Ledger
+    participant F as Fraud Checking
+    participant BI as Biller Integration
+    participant EXT as External Biller
+    participant NS as Notification Service
+
+    C->>APP: Select biller and enter required information
+    APP->>BE: Request active billers and input-field schemas
+    BE->>BI: Check biller and service availability
+    BI-->>BE: Enabled biller and service
+
+    opt Live inquiry supported - ElectroCo REST or AquaCo SOAP
+        BE->>BI: Bill inquiry with entered details
+        BI->>EXT: Inquiry request in biller-specific format
+        EXT-->>BI: Principal bill amount
+        BI-->>BE: Principal amount
+        BE->>BE: Validate exact postpaid amount (OQ-07)
+    end
+    Note over BE,EXT: NetCo optional has no live inquiry - daily CSV upload and next-morning result file.
+
+    BE->>BE: Calculate service fee with exact decimal rules
+    BE-->>APP: Principal amount, service fee and total payable
+    APP-->>C: Review charges before confirming
+
+    C->>APP: Confirm payment - idempotency key and unique reference
+    APP->>BE: Submit payment request
+
+    BE->>BE: Look up idempotency key
+    alt Same key already reached a terminal state
+        BE-->>APP: Return original result - no new hold, ledger entry or biller call
+        Note over BE: FR-10 and Q4 enforce idempotency for Completed, Rejected and Refunded.
+    else New key
+        BE->>F: Check verification level, single and daily limits, velocity, blocked account
+        F-->>BE: Fraud rule result
+        alt Fraud check fails or limits exceeded
+            BE->>BE: Initiated -> Rejected
+            BE-->>APP: Rejected with clear reason
+        else Fraud checks pass
+            BE->>W: Check available balance
+            alt Insufficient balance - including concurrent request that lost the race
+                W-->>BE: Insufficient
+                BE->>BE: Initiated -> Rejected
+                BE-->>APP: Rejected - insufficient funds, balances unchanged
+            else Sufficient balance
+                W-->>BE: Available balance covers total
+                BE->>W: Append immutable HOLD ledger entry for full total
+                W-->>BE: Hold recorded
+                BE->>BE: Initiated -> FundsHeld
+                BE->>BI: Dispatch payment with unique reference
+                BI->>EXT: Payment request via biller adapter
+
+                alt ElectroCo or AquaCo synchronous confirmation
+                    EXT-->>BI: Payment confirmed
+                    BI-->>BE: Confirmation
+                    BE->>BE: SentToBiller -> Completed
+                    BE->>W: Finalize hold as FINAL_CHARGE
+                    BE->>W: Record FEE_CREDIT and COMMISSION_CREDIT if agent-assisted
+                    BE->>NS: Request SMS and push for final outcome
+                    NS-->>C: Payment completed
+                else AquaCo refusal - error code or amount above bill
+                    EXT-->>BI: Refusal with error code
+                    BI-->>BE: Failure result
+                    BE->>BE: SentToBiller -> Failed
+                    BE->>W: Append REFUND for full held total - principal and fee
+                    BE->>BE: Failed -> Refunded
+                    BE->>NS: Request SMS and push with clear failure reason
+                    NS-->>C: Payment failed and refunded
+                else No answer within 10 seconds - live biller
+                    BI-->>BE: Timeout
+                    BE->>BE: SentToBiller -> Unknown - funds remain held
+                    BE-->>APP: Still processing - synchronous response only, no SMS or push yet
+                    Note over BE,BI: Re-query at 1, 5 and 15 minutes. If still unanswered, nightly settlement resolves it.
+                    opt Definitive result later from retry, callback or settlement
+                        alt Confirmed settled
+                            BE->>BE: Unknown -> Completed
+                            BE->>W: Finalize hold, FEE_CREDIT and COMMISSION_CREDIT if applicable
+                            BE->>NS: Request SMS and push for final outcome
+                        else Refused or absent from finalized settlement after cutoff
+                            BE->>BE: Unknown -> Failed -> Refunded
+                            BE->>W: Append REFUND for full held total
+                            BE->>NS: Request SMS and push for failure outcome
+                        end
+                    end
+                else TopUpNet asynchronous acceptance
+                    EXT-->>BI: Accepted
+                    BI-->>BE: Accepted - awaiting callback
+                    BE->>BE: SentToBiller - payment not yet final
+                    Note over BE,EXT: Callback arrives minutes later with success or failed - duplicate callbacks are logged and ignored.
+                    alt Callback success
+                        EXT-->>BI: Callback success
+                        BI-->>BE: Final success
+                        BE->>BE: SentToBiller or Unknown -> Completed
+                        BE->>W: Finalize hold, FEE_CREDIT and COMMISSION_CREDIT if applicable
+                        BE->>NS: Request SMS and push for final outcome
+                    else Callback failed
+                        EXT-->>BI: Callback failed
+                        BI-->>BE: Final failure
+                        BE->>BE: SentToBiller or Unknown -> Failed -> Refunded
+                        BE->>W: Append REFUND for full held total
+                        BE->>NS: Request SMS and push for failure outcome
+                    end
+                end
+            end
+        end
+    end
+
+    opt Notification delivery fails
+        NS->>NS: Retry delivery up to 3 times
+        NS->>NS: Mark UNDELIVERED if all retries fail
+        Note over BE,NS: Payment outcome is unchanged (hard case 5).
+    end
