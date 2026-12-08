@@ -1,110 +1,204 @@
 %% PayLink - Pay Bill Sequence Diagram
-%% Main flow plus documented alternative flows. States follow the official lifecycle.
+%% Main payment flow for ElectroCo, AquaCo and TopUpNet.
+%% NetCo is optional and uses a separate batch-processing flow.
+
 sequenceDiagram
     autonumber
+
     participant C as Customer
     participant APP as Mobile Application
-    participant BE as PayLink Backend
-    participant W as Wallet / Ledger
+    participant BE as PayLink Backend API
+    participant CAT as Biller Catalog
+    participant PP as Payment Processing
+    participant FC as Fees and Commissions
     participant F as Fraud Checking
+    participant W as Wallet / Ledger
     participant BI as Biller Integration
     participant EXT as External Biller
+    participant AUD as Audit Log
     participant NS as Notification Service
 
+    C->>APP: Open bill payment
+    APP->>BE: Request active billers and service input schemas
+    BE->>CAT: Get enabled billers and services
+    CAT-->>BE: Return active billers and required input fields
+    BE-->>APP: Display available billers and input schemas
+
     C->>APP: Select biller and enter required information
-    APP->>BE: Request active billers and input-field schemas
-    BE->>BI: Check biller and service availability
-    BI-->>BE: Enabled biller and service
+    APP->>BE: Request bill inquiry
+
+    BE->>CAT: Validate biller, service and required fields
+    CAT-->>BE: Service is enabled and input is valid
 
     opt Live inquiry supported - ElectroCo REST or AquaCo SOAP
-        BE->>BI: Bill inquiry with entered details
-        BI->>EXT: Inquiry request in biller-specific format
-        EXT-->>BI: Principal bill amount
-        BI-->>BE: Principal amount
-        BE->>BE: Validate exact postpaid amount (OQ-07)
+        BE->>BI: Request bill inquiry
+        BI->>EXT: Send inquiry using biller-specific adapter
+        EXT-->>BI: Return bill amount
+        BI-->>BE: Return principal amount
+        BE->>BE: Validate exact postpaid amount
     end
-    Note over BE,EXT: NetCo optional has no live inquiry - daily CSV upload and next-morning result file.
 
-    BE->>BE: Calculate service fee with exact decimal rules
-    BE-->>APP: Principal amount, service fee and total payable
-    APP-->>C: Review charges before confirming
+    Note over BE,EXT: NetCo is optional and has no live inquiry. Its daily CSV batch flow is separate from this sequence.
 
-    C->>APP: Confirm payment - idempotency key and unique reference
-    APP->>BE: Submit payment request
+    BE->>FC: Calculate service fee
+    FC->>FC: Apply fixed, percentage, tiered or promotion rule
+    FC-->>BE: Return exact decimal service fee
+    BE->>BE: Calculate total = principal amount + service fee
+    BE-->>APP: Return principal amount, fee and total payable
+    APP-->>C: Display payment summary for confirmation
 
-    BE->>BE: Look up idempotency key
-    alt Same key already reached a terminal state
-        BE-->>APP: Return original result - no new hold, ledger entry or biller call
-        Note over BE: FR-10 and Q4 enforce idempotency for Completed, Rejected and Refunded.
-    else New key
-        BE->>F: Check verification level, single and daily limits, velocity, blocked account
-        F-->>BE: Fraud rule result
-        alt Fraud check fails or limits exceeded
-            BE->>BE: Initiated -> Rejected
-            BE-->>APP: Rejected with clear reason
+    C->>APP: Confirm payment with idempotency key
+    APP->>BE: Submit payment request and unique idempotency key
+    BE->>PP: Process payment request
+
+    PP->>PP: Look up idempotency key
+
+    alt Existing idempotency key
+        PP-->>BE: Return existing payment and its current or final result
+        BE-->>APP: Return original payment result or current status
+        Note over PP,BI: Do not create another payment, HOLD entry or biller request, regardless of the existing payment state.
+
+    else New idempotency key
+        PP->>PP: Create Payment in Initiated state
+        PP->>PP: Store idempotency key and payment reference
+
+        PP->>F: Check verification level, single and daily limits, velocity and blocked account
+        F-->>PP: Return fraud-check result
+
+        alt Fraud checks fail or limits are exceeded
+            PP->>PP: Initiated -> Rejected
+            PP->>PP: Record rejection reason and state transition
+            PP-->>BE: Return Rejected result
+            BE-->>APP: Display rejection reason
+
         else Fraud checks pass
-            BE->>W: Check available balance
-            alt Insufficient balance - including concurrent request that lost the race
-                W-->>BE: Insufficient
-                BE->>BE: Initiated -> Rejected
-                BE-->>APP: Rejected - insufficient funds, balances unchanged
-            else Sufficient balance
-                W-->>BE: Available balance covers total
-                BE->>W: Append immutable HOLD ledger entry for full total
-                W-->>BE: Hold recorded
-                BE->>BE: Initiated -> FundsHeld
-                BE->>BI: Dispatch payment with unique reference
-                BI->>EXT: Payment request via biller adapter
+            PP->>W: Atomically recheck available balance and append HOLD entry
 
-                alt ElectroCo or AquaCo synchronous confirmation
+            alt Insufficient balance or concurrent request already reserved the funds
+                W-->>PP: HOLD rejected - insufficient available balance
+                PP->>PP: Initiated -> Rejected
+                PP->>PP: Record insufficient-funds reason
+                PP-->>BE: Return Rejected result
+                BE-->>APP: Display insufficient balance
+                Note over PP,W: Only one concurrent payment can reserve the same available funds. The balance must never become negative.
+
+            else HOLD successfully recorded
+                W-->>PP: Confirm immutable HOLD entry
+                PP->>PP: Initiated -> FundsHeld
+                PP->>AUD: Record HOLD money movement with actor, amount, time and reason
+                AUD-->>PP: Audit record saved
+
+                PP->>BI: Dispatch payment with unique reference
+                PP->>PP: FundsHeld -> SentToBiller
+                PP->>PP: Record SentToBiller state transition
+                BI->>EXT: Send payment using biller-specific adapter
+
+                alt ElectroCo or AquaCo confirms payment synchronously
                     EXT-->>BI: Payment confirmed
-                    BI-->>BE: Confirmation
-                    BE->>BE: SentToBiller -> Completed
-                    BE->>W: Finalize hold as FINAL_CHARGE
-                    BE->>W: Record FEE_CREDIT and COMMISSION_CREDIT if agent-assisted
-                    BE->>NS: Request SMS and push for final outcome
-                    NS-->>C: Payment completed
-                else AquaCo refusal - error code or amount above bill
-                    EXT-->>BI: Refusal with error code
-                    BI-->>BE: Failure result
-                    BE->>BE: SentToBiller -> Failed
-                    BE->>W: Append REFUND for full held total - principal and fee
-                    BE->>BE: Failed -> Refunded
-                    BE->>NS: Request SMS and push with clear failure reason
-                    NS-->>C: Payment failed and refunded
-                else No answer within 10 seconds - live biller
-                    BI-->>BE: Timeout
-                    BE->>BE: SentToBiller -> Unknown - funds remain held
-                    BE-->>APP: Still processing - synchronous response only, no SMS or push yet
-                    Note over BE,BI: Re-query at 1, 5 and 15 minutes. If still unanswered, nightly settlement resolves it.
-                    opt Definitive result later from retry, callback or settlement
-                        alt Confirmed settled
-                            BE->>BE: Unknown -> Completed
-                            BE->>W: Finalize hold, FEE_CREDIT and COMMISSION_CREDIT if applicable
-                            BE->>NS: Request SMS and push for final outcome
-                        else Refused or absent from finalized settlement after cutoff
-                            BE->>BE: Unknown -> Failed -> Refunded
-                            BE->>W: Append REFUND for full held total
-                            BE->>NS: Request SMS and push for failure outcome
+                    BI-->>PP: Return definitive success
+
+                    PP->>PP: SentToBiller -> Completed
+                    PP->>W: Finalize hold with FINAL_CHARGE
+                    W->>W: Record FEE_CREDIT
+                    opt Payment assisted by an agent
+                        W->>W: Record COMMISSION_CREDIT - 40% of service fee
+                        Note over W: Commission is credited to the agent's wallet only when payment completes.
+                    end
+
+                    W->>AUD: Record financial movements and their audit details
+                    AUD-->>W: Audit records saved
+
+                    PP->>NS: Request final success notification
+                    NS-->>C: Send SMS and push notification
+
+                else AquaCo refuses the payment
+                    EXT-->>BI: Return refusal and error code
+                    BI-->>PP: Return definitive failure
+
+                    PP->>PP: SentToBiller -> Failed
+                    PP->>PP: Record failure reason and state transition
+                    PP->>W: Append REFUND entry for full held total
+                    W-->>PP: Confirm refund recorded
+                    PP->>PP: Failed -> Refunded
+                    PP->>AUD: Record refund money movement and audit details
+                    AUD-->>PP: Audit record saved
+
+                    PP->>NS: Request final failure notification with clear reason
+                    NS-->>C: Send SMS and push notification
+
+                else Live biller does not answer within 10 seconds
+                    BI-->>PP: Timeout
+                    PP->>PP: SentToBiller -> Unknown
+                    PP->>PP: Record Unknown transition
+                    PP-->>BE: Return processing status
+                    BE-->>APP: Payment is still processing
+                    Note over PP,W: Keep the HOLD. Do not send a final success or failure notification while the result is Unknown.
+                    Note over PP,BI: Re-query after 1, 5 and 15 minutes.
+
+                    opt Definitive result arrives later from retry or reconciliation
+                        alt Biller confirms settlement
+                            BI-->>PP: Definitive success
+                            PP->>PP: Unknown -> Completed
+                            PP->>W: Finalize hold with FINAL_CHARGE
+                            W->>W: Record FEE_CREDIT
+                            opt Payment assisted by an agent
+                                W->>W: Record COMMISSION_CREDIT
+                            end
+                            W->>AUD: Record financial movements and audit details
+                            AUD-->>W: Audit records saved
+                            PP->>NS: Request final success notification
+                            NS-->>C: Send SMS and push notification
+
+                        else Biller definitively refuses or payment is absent from finalized settlement after cutoff
+                            BI-->>PP: Definitive failure
+                            PP->>PP: Unknown -> Failed
+                            PP->>W: Append REFUND entry for full held total
+                            W-->>PP: Confirm refund recorded
+                            PP->>PP: Failed -> Refunded
+                            PP->>AUD: Record refund money movement and audit details
+                            AUD-->>PP: Audit record saved
+                            PP->>NS: Request final failure notification with reason
+                            NS-->>C: Send SMS and push notification
                         end
                     end
-                else TopUpNet asynchronous acceptance
-                    EXT-->>BI: Accepted
-                    BI-->>BE: Accepted - awaiting callback
-                    BE->>BE: SentToBiller - payment not yet final
-                    Note over BE,EXT: Callback arrives minutes later with success or failed - duplicate callbacks are logged and ignored.
-                    alt Callback success
-                        EXT-->>BI: Callback success
-                        BI-->>BE: Final success
-                        BE->>BE: SentToBiller or Unknown -> Completed
-                        BE->>W: Finalize hold, FEE_CREDIT and COMMISSION_CREDIT if applicable
-                        BE->>NS: Request SMS and push for final outcome
-                    else Callback failed
-                        EXT-->>BI: Callback failed
-                        BI-->>BE: Final failure
-                        BE->>BE: SentToBiller or Unknown -> Failed -> Refunded
-                        BE->>W: Append REFUND for full held total
-                        BE->>NS: Request SMS and push for failure outcome
+
+                else TopUpNet accepts the asynchronous payment request
+                    EXT-->>BI: Accepted - awaiting callback
+                    BI-->>PP: Accepted - not a final payment result
+                    Note over PP,EXT: Payment remains SentToBiller until a definitive callback or later result is received.
+
+                    opt TopUpNet callback received
+                        EXT->>BI: Send success or failed callback
+                        BI->>PP: Forward callback with unique payment reference
+
+                        alt Duplicate callback already processed
+                            PP->>PP: Detect duplicate callback
+                            PP->>AUD: Log duplicate callback and ignore it
+                            AUD-->>PP: Duplicate callback logged
+                            Note over PP,W: No second state transition, charge, refund or commission is created.
+
+                        else First callback reports success
+                            PP->>PP: SentToBiller or Unknown -> Completed
+                            PP->>W: Finalize hold with FINAL_CHARGE
+                            W->>W: Record FEE_CREDIT
+                            opt Payment assisted by an agent
+                                W->>W: Record COMMISSION_CREDIT
+                            end
+                            W->>AUD: Record financial movements and audit details
+                            AUD-->>W: Audit records saved
+                            PP->>NS: Request final success notification
+                            NS-->>C: Send SMS and push notification
+
+                        else First callback reports failure
+                            PP->>PP: SentToBiller or Unknown -> Failed
+                            PP->>W: Append REFUND entry for full held total
+                            W-->>PP: Confirm refund recorded
+                            PP->>PP: Failed -> Refunded
+                            PP->>AUD: Record refund money movement and audit details
+                            AUD-->>PP: Audit record saved
+                            PP->>NS: Request final failure notification with reason
+                            NS-->>C: Send SMS and push notification
+                        end
                     end
                 end
             end
@@ -112,7 +206,7 @@ sequenceDiagram
     end
 
     opt Notification delivery fails
-        NS->>NS: Retry delivery up to 3 times
-        NS->>NS: Mark UNDELIVERED if all retries fail
-        Note over BE,NS: Payment outcome is unchanged (hard case 5).
+        NS->>NS: Retry failed SMS or push delivery up to 3 times
+        NS->>NS: Mark notification UNDELIVERED if all retries fail
+        Note over PP,NS: Notification delivery failure never reverses or changes the payment outcome.
     end

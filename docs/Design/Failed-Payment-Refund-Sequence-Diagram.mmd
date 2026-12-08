@@ -1,55 +1,91 @@
 %% PayLink - Failed Payment Refund Sequence Diagram
-%% Scope: automatic refund of a FAILED payment. Optional refund of a COMPLETED payment (FR-27) is separate.
+%% Automatic refund of a definitively FAILED payment.
+%% FR-27 completed-payment refunds require Support approval and are separate.
+
 sequenceDiagram
     autonumber
-    participant C as Customer
-    participant BE as PayLink Backend
+
+    participant BI as Biller Integration
+    participant B as External Biller
+    participant REC as Reconciliation
     participant PP as Payment Processing
     participant W as Wallet / Ledger
-    participant R as Biller / Reconciliation Process
+    participant AUD as Audit Log
     participant NS as Notification Service
+    participant C as Customer
+    participant SUP as Support Employee
 
-    Note over BE,PP: FR-27 completed-payment refunds need Support approval and are not part of this flow.
+    Note over PP,SUP: FR-27 refunds of COMPLETED payments require a separate customer request and Support approval. They are not part of this automatic failed-payment flow.
 
     alt Explicit biller refusal or failed callback
-        R-->>BE: AquaCo error code, TopUpNet failed callback or batch result refused
-        BE->>PP: Record definitive failure result
+        B-->>BI: AquaCo refusal, TopUpNet failed callback or optional NetCo batch failure
+        BI-->>PP: Definitive failure result
         PP->>PP: SentToBiller or Unknown -> Failed
-    else Unknown resolved by nightly reconciliation
-        R-->>BE: Settlement file processed after biller cutoff
-        alt Payment absent from finalized settlement file
-            BE->>PP: Confirm biller never received the payment
+        PP->>PP: Record failure reason and state transition
+
+    else Unknown resolved by finalized settlement
+        REC->>REC: Process finalized settlement file
+
+        alt Payment absent after the biller's cutoff
+            REC->>PP: Confirm payment was not settled
             PP->>PP: Unknown -> Failed
-            Note over PP,R: Q2 / OQ-05: flag the discrepancy in the daily reconciliation report.
+            PP->>PP: Record definitive failure reason
+            REC->>REC: Add discrepancy to daily reconciliation report
         else Payment present as settled
-            BE->>PP: Unknown -> Completed - no refund
-            Note over BE: A definitive result is required before any money is released.
+            REC->>PP: Confirm payment was settled
+            PP->>PP: Unknown -> Completed
+            PP->>PP: Record successful state transition
+            Note over PP,W: No refund. The held funds are finalized as a successful payment.
         end
-    else No definitive result yet
-        R-->>BE: Still no answer after retries at 1, 5 and 15 minutes
-        BE->>BE: Keep payment in Unknown - funds stay held
-        Note over BE,W: Unknown never transitions directly to Refunded. No refund is released here.
+
+    else No definitive result after retries
+        REC-->>PP: No final settlement result available
+        PP->>PP: Keep payment in Unknown
+        Note over PP,W: Funds remain held. Unknown must never transition directly to Refunded.
+        Note over PP,REC: Re-query after 1, 5 and 15 minutes. If still unresolved, wait for reconciliation.
     end
 
-    opt Payment reached Failed
-        PP->>W: Read HOLD ledger entry for this payment
-        W-->>PP: Held total = principal bill amount + service fee
-        PP->>PP: Failed -> Refunded
-        PP->>W: Append immutable REFUND ledger entry for the full held total
-        W->>W: Derive available balance up and held balance down from ledger entries
-        PP->>PP: Suppress FEE_CREDIT and COMMISSION_CREDIT for this payment
-        Note over PP,W: No PayLink fee income and no agent commission on a failed payment (Q5).
-        PP->>PP: Update payment history with Failed and Refunded transitions and timestamps
-        BE->>NS: Send final failure notification with reason
-        NS-->>C: SMS and push notification
-        opt SMS or push delivery fails
-            NS->>NS: Retry up to 3 times
-            NS->>NS: Mark UNDELIVERED if all retries fail
+    opt Payment has reached Failed
+        PP->>W: Read HOLD ledger entries for this payment
+        W-->>PP: Held total = principal amount + service fee
+
+        PP->>PP: Check whether a REFUND entry already exists
+
+        alt No previous refund exists
+            Note over PP,W: Refund posting and payment state update must be handled atomically to prevent duplicate refunds.
+
+            PP->>W: Append immutable REFUND entry for the full held total
+            W-->>PP: Refund entry successfully recorded
+
+            PP->>AUD: Record refund audit entry with actor, amount, time and reason
+            AUD-->>PP: Audit record saved
+
+            PP->>PP: Failed -> Refunded
+            PP->>PP: Record Refunded state transition and timestamp
+
+            PP->>PP: Do not create FEE_CREDIT or COMMISSION_CREDIT
+            Note over PP,W: No PayLink fee income or agent commission is earned for a failed payment.
+
+            PP->>NS: Request final failure notification with reason
+            NS-->>C: Send SMS and push notification
+
+            opt Notification delivery fails
+                NS->>NS: Retry failed delivery up to 3 times
+                NS->>NS: Mark notification UNDELIVERED if all retries fail
+                Note over PP,NS: Notification failure does not change the payment or refund outcome.
+            end
+
+        else Refund already exists
+            PP->>PP: Ignore duplicate refund trigger
+            Note over PP,W: Never append a second REFUND entry for the same payment.
         end
     end
 
-    opt Settlement file lists a payment PayLink has as Failed
-        R-->>BE: Discrepancy detected
-        BE->>BE: Flag in reconciliation report for Support review
-        Note over BE: Hard case 7: no silent state change and no automatic refund on this mismatch.
+    opt Settlement file lists a payment PayLink already marked as Failed
+        REC->>REC: Detect settlement mismatch
+        REC->>REC: Create discrepancy in reconciliation report
+        REC-->>SUP: Make discrepancy available for review
+        SUP->>REC: Review discrepancy
+        REC->>AUD: Record Support review action
+        Note over REC,PP: Do not silently change the payment state and do not issue an automatic refund because of this mismatch alone.
     end
