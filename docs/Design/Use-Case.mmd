@@ -1,68 +1,79 @@
 %% PayLink Use Case Diagram
-%% Actors are taken from Stakeholders, User Stories and FR-15..FR-28.
-%% PayLink Management and Regulators are deliberately NOT modeled as actors.
-flowchart LR
-    actorCUSTOMER["Customer<br/>(human user)"]
-    actorAGENT["Agent<br/>(human user)"]
-    actorADMIN["Admin<br/>(human user)"]
-    actorSUPPORT["Support Employee<br/>(human user)"]
-    actorBILLERS["External Billers<br/>(ElectroCo / AquaCo / TopUpNet / NetCo optional)"]
-    actorSMS["SMS Provider<br/>(external system)"]
+%% Based on the official project brief and Functional Requirements.
+%% NetCo is optional and uses batch integration.
+%% Actors: Customer, Agent, Admin, Support Employee and external systems.
 
-    subgraph SYSTEM["PayLink system boundary"]
+flowchart LR
+
+    %% Actors
+    actorCUSTOMER["Customer"]
+    actorAGENT["Agent"]
+    actorADMIN["Admin"]
+    actorSUPPORT["Support Employee"]
+
+    actorLIVE["Live Billers<br/>(ElectroCo / AquaCo)"]
+    actorTOPUP["TopUpNet<br/>(Asynchronous Biller)"]
+    actorNETCO["NetCo<br/>(Optional Batch Biller)"]
+    actorNOTIFY["Notification Providers<br/>(SMS / Email / Push)"]
+
+    %% System boundary
+    subgraph SYSTEM["PayLink System"]
         direction LR
 
         subgraph ACCOUNTS["Accounts and Wallet"]
             direction TB
             UC1(["Register account with Basic level"])
             UC2(["Upgrade verification level to Verified"])
-            UC3(["View wallet balances and transaction history"])
-            UC4(["Top up wallet - card or agent cash"])
-            UC23(["Request refund of a completed payment"])
+            UC3(["View wallet balance and transaction history"])
+            UC4(["Top up wallet"])
+            UC23(["Request refund of completed payment"])
+            UC33(["Release held funds for failed payment"])
         end
 
         subgraph CATALOG["Biller Catalog and Configuration"]
             direction TB
-            UC5(["View active billers and input fields"])
+            UC5(["View active billers and required input fields"])
             UC24(["Add, edit, enable or disable billers and services"])
-            UC25(["Configure fees, limits and promotions at runtime"])
+            UC25(["Configure fees, limits and promotions"])
         end
 
         subgraph PAYMENTS["Payment Processing and Integration"]
             direction TB
             UC6(["Perform bill inquiry"])
             UC7(["Calculate service fee and total"])
-            UC8(["Pay bill from wallet"])
+            UC8(["Pay bill from customer's wallet"])
             UC9(["Pay bill on behalf of customer"])
             UC10(["Validate verification, limits and fraud rules"])
             UC11(["Hold total amount in wallet"])
             UC12(["Send payment to biller with unique reference"])
-            UC13(["Finalize payment and record financial entries"])
-            UC15(["Receive asynchronous status callback"])
+            UC13(["Finalize successful payment and post financial entries"])
+            UC15(["Receive asynchronous payment callback"])
             UC16(["Retry and resolve Unknown payments"])
             UC30(["Exchange daily batch files - NetCo optional"])
         end
 
         subgraph ADMIN_SUPPORT["Admin and Support Operations"]
             direction TB
-            UC17(["Provide settlement file"])
+            UC17(["Receive and import settlement file"])
             UC18(["Reconcile payments with settlement file"])
             UC19(["Review reconciliation discrepancies"])
             UC20(["Search payment by reference and view full history"])
             UC21(["Block or unblock account"])
-            UC22(["Approve customer refund request"])
+            UC22(["Review and decide completed-payment refund request"])
             UC26(["View daily totals dashboard"])
+            UC32(["Execute approved completed-payment refund"])
         end
 
         subgraph NOTIFY_AUDIT["Notifications and Audit"]
             direction TB
-            UC14(["Notify customer of final outcome"])
-            UC27(["Deliver SMS notification"])
+            UC14(["Notify customer of final payment outcome"])
+            UC27(["Deliver SMS, email or push notification"])
             UC29(["Retry failed notification up to 3 times"])
             UC28(["Record audit log for money movement and admin action"])
         end
     end
 
+    %% Customer associations
     actorCUSTOMER --- UC1
     actorCUSTOMER --- UC2
     actorCUSTOMER --- UC3
@@ -73,58 +84,89 @@ flowchart LR
     actorCUSTOMER --- UC14
     actorCUSTOMER --- UC23
 
+    %% Agent associations
+    actorAGENT --- UC3
     actorAGENT --- UC4
     actorAGENT --- UC5
     actorAGENT --- UC6
     actorAGENT --- UC9
 
+    %% Admin associations
     actorADMIN --- UC24
     actorADMIN --- UC25
     actorADMIN --- UC26
 
+    %% Support associations
+    actorSUPPORT --- UC18
+    actorSUPPORT --- UC19
     actorSUPPORT --- UC20
     actorSUPPORT --- UC21
     actorSUPPORT --- UC22
-    actorSUPPORT --- UC19
-    actorSUPPORT --- UC18
 
-    actorBILLERS --- UC6
-    actorBILLERS --- UC12
-    actorBILLERS --- UC15
-    actorBILLERS --- UC17
-    actorBILLERS --- UC30
+    %% External biller associations
+    actorLIVE --- UC6
+    actorLIVE --- UC12
+    actorLIVE --- UC16
+    actorLIVE --- UC17
 
-    actorSMS --- UC27
-    actorSMS --- UC29
+    actorTOPUP --- UC12
+    actorTOPUP --- UC15
 
+    actorNETCO --- UC30
+
+    %% Notification provider associations
+    actorNOTIFY --- UC27
+    actorNOTIFY --- UC29
+
+    %% Inquiry
     UC6 -.->|include| UC7
+
+    %% Payment processing
     UC8 -.->|include| UC7
-    UC9 -.->|include| UC7
     UC8 -.->|include| UC10
     UC8 -.->|include| UC11
     UC8 -.->|include| UC12
     UC8 -.->|include| UC13
-    UC8 -.->|include| UC14
     UC8 -.->|include| UC28
-    UC9 -.->|include| UC10
-    UC9 -.->|include| UC11
-    UC9 -.->|include| UC12
-    UC9 -.->|include| UC13
-    UC9 -.->|include| UC14
-    UC9 -.->|include| UC28
-    UC16 -.->|extend| UC12
+
+    %% Agent-assisted payment uses the same payment process
+    UC9 -.->|include| UC8
+
+    %% Payment notifications happen only after a final outcome
+    UC8 -.->|extend: final outcome reached| UC14
+
+    %% Unknown payment handling
+    UC16 -.->|extend: payment becomes Unknown| UC12
+
+    %% Automatic release after definitive failure
+    UC33 -.->|extend: payment reaches Failed| UC8
+    UC33 -.->|include| UC28
+
+    %% Settlement and reconciliation
     UC18 -.->|include| UC17
-    UC22 -.->|include| UC13
-    UC22 -.->|include| UC14
-    UC29 -.->|extend| UC27
+    UC19 -.->|extend: discrepancy detected| UC18
+
+    %% Completed payment refund process
+    UC22 -.->|extend: customer submitted request| UC23
+    UC32 -.->|extend: refund approved| UC22
+    UC32 -.->|include| UC28
+
+    %% Audit requirements
+    UC4 -.->|include| UC28
     UC21 -.->|include| UC28
     UC24 -.->|include| UC28
     UC25 -.->|include| UC28
-    UC22 -.->|include| UC28
 
+    %% Notification delivery and retries
+    UC14 -.->|include| UC27
+    UC29 -.->|extend: delivery fails| UC27
+
+    %% Styling
     classDef human fill:#E8F0FE,stroke:#2C5AA0,color:#102A54;
     classDef external fill:#FFF3E0,stroke:#B26A00,color:#4A2C00;
     classDef usecase fill:#FFFFFF,stroke:#37474F,color:#111111;
+
     class actorCUSTOMER,actorAGENT,actorADMIN,actorSUPPORT human;
-    class actorBILLERS,actorSMS external;
-    class UC1,UC2,UC3,UC4,UC5,UC6,UC7,UC8,UC9,UC10,UC11,UC12,UC13,UC14,UC15,UC16,UC17,UC18,UC19,UC20,UC21,UC22,UC23,UC24,UC25,UC26,UC27,UC28,UC29,UC30 usecase;
+    class actorLIVE,actorTOPUP,actorNETCO,actorNOTIFY external;
+
+    class UC1,UC2,UC3,UC4,UC5,UC6,UC7,UC8,UC9,UC10,UC11,UC12,UC13,UC14,UC15,UC16,UC17,UC18,UC19,UC20,UC21,UC22,UC23,UC24,UC25,UC26,UC27,UC28,UC29,UC30,UC32,UC33 usecase;
