@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.math.BigDecimal;
 
 @Entity
+@Table(name = "BILLER_SERVICES")
 public class BillerService {
 
     @Id
@@ -27,8 +28,8 @@ public class BillerService {
 
      private boolean enabled = true;
 
-     @ManyToOne
-     @JoinColumn(name = "biller_id")
+     @ManyToOne(optional = false)
+     @JoinColumn(name = "biller_id", nullable = false)
      private Biller biller;
 
      public BillerService(){
@@ -88,9 +89,6 @@ public class BillerService {
     }
     public void setInquirySupported(boolean inquirySupported) {
         this.inquirySupported = inquirySupported;
-    }
-    public boolean getEnabled() {
-        return enabled;
     }
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;

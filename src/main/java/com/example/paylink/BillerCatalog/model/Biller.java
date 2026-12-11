@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 @Entity
-@Table(name = "Biller")
+@Table(name = "BILLERS")
 public class Biller {
     @Id
     private String billerId;
@@ -17,15 +17,18 @@ public class Biller {
     private String integrationProtocol;
 
     @Column(nullable = false)
-    private Boolean enabled = true;
+    private boolean enabled = true;
 
-    @OneToMany(mappedBy = "biller", cascade = CascadeType.ALL)
+    @OneToMany(
+            mappedBy = "biller",
+            cascade = {CascadeType.PERSIST, CascadeType.MERGE}
+    )
     private List<BillerService> services = new ArrayList<>();
 
     public Biller() {
         this.billerId = UUID.randomUUID().toString();
     }
-    public Biller(String name, String integrationProtocol, Boolean enabled) {
+    public Biller(String name, String integrationProtocol, boolean enabled) {
         this.billerId = UUID.randomUUID().toString();
         this.name = name;
         this.integrationProtocol = integrationProtocol;
@@ -54,10 +57,10 @@ public class Biller {
         this.integrationProtocol = integrationProtocol;
     }
 
-    public boolean getEnabled() {
+    public boolean isEnabled() {
         return enabled;
     }
-    public void setEnabled(Boolean enabled) {
+    public void setEnabled(boolean enabled) {
         this.enabled = enabled;
     }
     public List<BillerService> getServices() {
