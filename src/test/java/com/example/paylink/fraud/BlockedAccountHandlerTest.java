@@ -1,0 +1,83 @@
+package com.example.paylink.fraud;
+
+import com.example.paylink.fraud.chain.BlockedAccountHandler;
+import com.example.paylink.fraud.chain.FraudCheckHandler;
+import com.example.paylink.fraud.dto.FraudCheckRequest;
+import com.example.paylink.fraud.dto.FraudCheckResult;
+import com.example.paylink.fraud.provider.AccountStatusProvider;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class BlockedAccountHandlerTest {
+
+    @Test
+    void shouldRejectBlockedAccount() {
+
+        AccountStatusProvider provider = accountId -> true;
+
+        BlockedAccountHandler handler =
+                new BlockedAccountHandler(provider);
+
+        FraudCheckRequest request =
+                new FraudCheckRequest("ACC-1", new BigDecimal("100"));
+
+        FraudCheckResult result = handler.check(request);
+
+        assertFalse(result.allowed());
+        assertEquals("Account is blocked", result.reason());
+    }
+
+    @Test
+    void shouldAllowUnblockedAccountWhenNoNextHandlerExists() {
+
+        AccountStatusProvider provider = accountId -> false;
+
+        BlockedAccountHandler handler =
+                new BlockedAccountHandler(provider);
+
+        FraudCheckRequest request =
+                new FraudCheckRequest("ACC-1", new BigDecimal("100"));
+
+        FraudCheckResult result = handler.check(request);
+
+        assertTrue(result.allowed());
+        assertEquals("Account is not blocked", result.reason());
+    }
+
+    @Test
+    void shouldStopChainWhenAccountIsBlocked() {
+
+        AccountStatusProvider provider = accountId -> true;
+
+        BlockedAccountHandler handler =
+                new BlockedAccountHandler(provider);
+
+        boolean[] nextHandlerCalled = {false};
+
+        FraudCheckHandler nextHandler = new FraudCheckHandler() {
+
+            @Override
+            public void setNext(FraudCheckHandler next) {
+            }
+
+            @Override
+            public FraudCheckResult check(FraudCheckRequest request) {
+                nextHandlerCalled[0] = true;
+                return new FraudCheckResult(true, "Allowed");
+            }
+        };
+
+        handler.setNext(nextHandler);
+
+        FraudCheckRequest request =
+                new FraudCheckRequest("ACC-1", new BigDecimal("100"));
+
+        FraudCheckResult result = handler.check(request);
+
+        assertFalse(result.allowed());
+        assertFalse(nextHandlerCalled[0]);
+    }
+}

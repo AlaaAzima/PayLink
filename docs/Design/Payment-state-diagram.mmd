@@ -1,22 +1,56 @@
 %% PayLink Official Payment State Diagram
 %% Only the documented states and transitions are modeled.
+
 stateDiagram-v2
     [*] --> Initiated : Payment request accepted with idempotency key
 
     Initiated --> FundsHeld : Fraud checks pass and available funds cover total
     Initiated --> Rejected : Fraud check fails, limits exceeded or funds insufficient
+
     FundsHeld --> SentToBiller : HOLD entry recorded and request sent with unique reference
+
     SentToBiller --> Completed : Biller confirms by response, callback, retry or settlement
-    SentToBiller --> Failed : Biller refuses, failed callback or settlement marked failed
+    SentToBiller --> Failed : Biller refuses or failed callback / settlement confirms failure
     SentToBiller --> Unknown : No answer within 10 seconds for a live biller
+
     Unknown --> Completed : Definitive confirmation from callback, retry or settlement file
     Unknown --> Failed : Definitive refusal or absent from finalized settlement after cutoff
+
     Failed --> Refunded : Hold released with full REFUND ledger entry
 
     Completed --> [*]
     Rejected --> [*]
     Refunded --> [*]
 
-    note left of Initiated : A payment is in exactly one state at a time.<br/>Only the transitions shown here are legal.<br/>Completed, Rejected and Refunded are final.
-    note right of Unknown : Retries at 1, 5 and 15 minutes.<br/>Never a direct transition from Unknown to Refunded.<br/>A definitive result is required before any refund.<br/>Q6 - no SMS or push while Unknown, the API response says still processing.
-    note right of Failed : Team decision Q2 and OQ-05 - Unknown absent from the finalized settlement file after the cutoff goes Unknown to Failed to Refunded and is logged in the daily reconciliation report.
+    note left of Initiated
+        A payment is in exactly one state at a time.
+        Only the transitions shown here are legal.
+        Completed, Rejected and Refunded are final states.
+    end note
+
+    note right of Unknown
+        Retry schedule: 1, 5 and 15 minutes.
+        Up to 3 retries before waiting for reconciliation.
+        A payment in Unknown must never transition directly to Refunded.
+        A definitive result is required before the payment can become Failed.
+        No SMS or push notification is sent while Unknown.
+        The API response tells the customer that the payment is still processing.
+    end note
+
+    note right of Failed
+        A Failed payment moves to Refunded when its held funds
+        are released through a full REFUND ledger entry.
+
+        Team decision Q2 and OQ-05:
+        If a payment in Unknown is absent from the finalized
+        settlement file after the cutoff, it transitions:
+        Unknown -> Failed -> Refunded.
+
+        This outcome is recorded in the daily reconciliation report.
+
+        Hard case 7:
+        If the settlement file lists a payment that PayLink
+        records as Failed, flag a discrepancy in the reconciliation
+        report for Support review.
+        Do not silently change the payment state.
+    end note

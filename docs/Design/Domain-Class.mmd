@@ -1,6 +1,4 @@
-%% PayLink Domain Class Diagram - conceptual business model
-%% Q1: available and held balances are DERIVED from LedgerEntry records, never stored/overwritten.
-%% HOLD is recorded as an immutable LedgerEntry of type HOLD.
+
 classDiagram
     direction LR
 
@@ -284,3 +282,17 @@ classDiagram
     ReconciliationReport "1" --> "0..*" ReconciliationDiscrepancy : flags
     ReconciliationDiscrepancy "0..*" --> "0..1" Payment : concerns
     RefundRequest "1" --> "1" Payment : for
+
+    Customer "1" ..> "0..*" AuditRecord : actor
+    Agent "1" ..> "0..*" AuditRecord : actor
+    Admin "1" ..> "0..*" AuditRecord : actor
+    SupportEmployee "1" ..> "0..*" AuditRecord : actor
+
+    AuditRecord ..> Payment : records action on
+    AuditRecord ..> Wallet : records action on
+    AuditRecord ..> RefundRequest : records action on
+    AuditRecord ..> Customer : records action on
+    AuditRecord ..> SystemConfig : records action on
+    AuditRecord ..> Biller : records action on
+    AuditRecord ..> FeeRule : records action on
+    AuditRecord ..> Promotion : records action on
