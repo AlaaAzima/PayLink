@@ -17,6 +17,7 @@ import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -94,7 +95,17 @@ public class Customer implements Persistable<String> {
      * Upgrades an active Basic customer account to the Verified tier.
      */
     public void upgradeTo(VerificationLevel targetLevel) {
-        if (isBlocked()) {
+        upgradeTo(targetLevel, Instant.now());
+    }
+
+    /**
+     * Upgrades an active Basic customer account to the Verified tier using the supplied timestamp
+     * to evaluate whether any temporary block has expired.
+     */
+    public void upgradeTo(VerificationLevel targetLevel, Instant now) {
+        Objects.requireNonNull(now, "Current timestamp must not be null");
+        unblockIfExpired(now);
+        if (isBlocked(now)) {
             throw new AccountBlockedException(
                     "Cannot upgrade verification level while customer account is blocked");
         }
@@ -110,17 +121,71 @@ public class Customer implements Persistable<String> {
     }
 
     /**
-     * Returns whether this customer account is currently blocked.
+     * Returns whether this customer account is currently blocked at the current system time.
      */
     public boolean isBlocked() {
-        return this.accountStatus == AccountStatus.BLOCKED;
+        return isBlocked(Instant.now());
     }
 
     /**
-     * Returns whether this customer account is active.
+     * Returns whether this customer account is blocked according to the supplied {@link Clock}.
+     */
+    public boolean isBlocked(Clock clock) {
+        Objects.requireNonNull(clock, "Clock must not be null");
+        return isBlocked(clock.instant());
+    }
+
+    /**
+     * Returns whether this customer account is blocked at {@code now}. Permanent blocks
+     * ({@code blockedUntil == null}) always remain blocked; temporary blocks remain blocked up to
+     * and including {@code blockedUntil} and expire strictly after {@code blockedUntil}.
+     */
+    public boolean isBlocked(Instant now) {
+        return AccountBlockSupport.isBlocked(this.accountStatus, this.blockedUntil, now);
+    }
+
+    /**
+     * Returns whether this customer account is active at the current system time.
      */
     public boolean isActive() {
-        return this.accountStatus == AccountStatus.ACTIVE;
+        return isActive(Instant.now());
+    }
+
+    /**
+     * Returns whether this customer account is active according to the supplied {@link Clock}.
+     */
+    public boolean isActive(Clock clock) {
+        Objects.requireNonNull(clock, "Clock must not be null");
+        return isActive(clock.instant());
+    }
+
+    /**
+     * Returns whether this customer account is active at {@code now}.
+     */
+    public boolean isActive(Instant now) {
+        return !isBlocked(now);
+    }
+
+    /**
+     * Returns the effective account status at {@code now}, treating expired temporary blocks as
+     * {@link AccountStatus#ACTIVE} while preserving permanent blocks.
+     */
+    public AccountStatus getEffectiveAccountStatus(Instant now) {
+        return isBlocked(now) ? AccountStatus.BLOCKED : AccountStatus.ACTIVE;
+    }
+
+    /**
+     * Transitions the customer back to {@link AccountStatus#ACTIVE} if and only if a temporary
+     * block ({@code blockedUntil != null}) has expired strictly before {@code now}. Permanent
+     * blocks are never unblocked automatically.
+     */
+    public boolean unblockIfExpired(Instant now) {
+        if (AccountBlockSupport.isTemporaryBlockExpired(
+                this.accountStatus, this.blockedUntil, now)) {
+            unblock();
+            return true;
+        }
+        return false;
     }
 
     /**

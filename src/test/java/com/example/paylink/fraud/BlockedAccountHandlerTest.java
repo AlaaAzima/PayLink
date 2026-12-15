@@ -4,6 +4,8 @@ import com.example.paylink.fraud.chain.BlockedAccountHandler;
 import com.example.paylink.fraud.chain.FraudCheckHandler;
 import com.example.paylink.fraud.dto.FraudCheckRequest;
 import com.example.paylink.fraud.dto.FraudCheckResult;
+import com.example.paylink.fraud.exception.InvalidFraudCheckRequestException;
+import com.example.paylink.fraud.exception.InvalidFraudProviderDataException;
 import com.example.paylink.fraud.provider.AccountStatusProvider;
 import org.junit.jupiter.api.Test;
 
@@ -79,5 +81,26 @@ class BlockedAccountHandlerTest {
 
         assertFalse(result.allowed());
         assertFalse(nextHandlerCalled[0]);
+    }
+
+    @Test
+    void shouldValidateRequestAndWrapUnexpectedProviderFailuresSafely() {
+        BlockedAccountHandler handler = new BlockedAccountHandler(accountId -> false);
+        assertThrows(InvalidFraudCheckRequestException.class, () -> handler.check(null));
+        assertThrows(InvalidFraudCheckRequestException.class, () -> handler.check(
+                new FraudCheckRequest(" ", new BigDecimal("100.00"))));
+        assertThrows(InvalidFraudCheckRequestException.class, () -> handler.check(
+                new FraudCheckRequest("ACC-1", new BigDecimal("100.123"))));
+
+        BlockedAccountHandler failingHandler = new BlockedAccountHandler(accountId -> {
+            throw new IllegalStateException(
+                    "SELECT account_status FROM customers failed at SQL Server");
+        });
+        InvalidFraudProviderDataException ex = assertThrows(
+                InvalidFraudProviderDataException.class,
+                () -> failingHandler.check(
+                        new FraudCheckRequest("ACC-1", new BigDecimal("100.00"))));
+        assertFalse(ex.getMessage().contains("SELECT"));
+        assertFalse(ex.getMessage().contains("SQL Server"));
     }
 }

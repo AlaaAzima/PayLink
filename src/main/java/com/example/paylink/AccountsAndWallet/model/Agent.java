@@ -13,6 +13,7 @@ import jakarta.persistence.PostLoad;
 import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -81,11 +82,56 @@ public class Agent implements Persistable<String> {
     }
 
     public boolean isBlocked() {
-        return this.accountStatus == AccountStatus.BLOCKED;
+        return isBlocked(Instant.now());
+    }
+
+    public boolean isBlocked(Clock clock) {
+        Objects.requireNonNull(clock, "Clock must not be null");
+        return isBlocked(clock.instant());
+    }
+
+    /**
+     * Returns whether this agent account is blocked at {@code now}. Permanent blocks
+     * ({@code blockedUntil == null}) always remain blocked; temporary blocks remain blocked up to
+     * and including {@code blockedUntil} and expire strictly after {@code blockedUntil}.
+     */
+    public boolean isBlocked(Instant now) {
+        return AccountBlockSupport.isBlocked(this.accountStatus, this.blockedUntil, now);
     }
 
     public boolean isActive() {
-        return this.accountStatus == AccountStatus.ACTIVE;
+        return isActive(Instant.now());
+    }
+
+    public boolean isActive(Clock clock) {
+        Objects.requireNonNull(clock, "Clock must not be null");
+        return isActive(clock.instant());
+    }
+
+    public boolean isActive(Instant now) {
+        return !isBlocked(now);
+    }
+
+    /**
+     * Returns the effective account status at {@code now}, treating expired temporary blocks as
+     * {@link AccountStatus#ACTIVE} while preserving permanent blocks.
+     */
+    public AccountStatus getEffectiveAccountStatus(Instant now) {
+        return isBlocked(now) ? AccountStatus.BLOCKED : AccountStatus.ACTIVE;
+    }
+
+    /**
+     * Transitions the agent back to {@link AccountStatus#ACTIVE} if and only if a temporary block
+     * ({@code blockedUntil != null}) has expired strictly before {@code now}. Permanent blocks are
+     * never unblocked automatically.
+     */
+    public boolean unblockIfExpired(Instant now) {
+        if (AccountBlockSupport.isTemporaryBlockExpired(
+                this.accountStatus, this.blockedUntil, now)) {
+            unblock();
+            return true;
+        }
+        return false;
     }
 
     public void block(Instant blockedUntil) {

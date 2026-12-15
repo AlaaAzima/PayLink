@@ -4,8 +4,11 @@ import com.example.paylink.fraud.chain.AmountLimitHandler;
 import com.example.paylink.fraud.chain.BlockedAccountHandler;
 import com.example.paylink.fraud.chain.DailyLimitHandler;
 import com.example.paylink.fraud.chain.VelocityLimitHandler;
+import com.example.paylink.fraud.config.FraudProperties;
 import com.example.paylink.fraud.dto.FraudCheckRequest;
 import com.example.paylink.fraud.dto.FraudCheckResult;
+import com.example.paylink.fraud.exception.InvalidFraudCheckRequestException;
+import com.example.paylink.fraud.exception.InvalidFraudProviderDataException;
 import com.example.paylink.fraud.provider.AccountLimitProvider;
 import com.example.paylink.fraud.provider.AccountStatusProvider;
 import com.example.paylink.fraud.provider.DailyPaymentProvider;
@@ -123,12 +126,63 @@ class FraudCheckServiceTest {
         );
     }
 
+    @Test
+    void shouldRejectInvalidRequestInputsBeforeInvokingProviders() {
+        AccountStatusProvider failingStatusProvider = accountId -> {
+            throw new AssertionError("Provider should not be called for invalid request");
+        };
+        FraudCheckService service = new FraudCheckService(
+                new BlockedAccountHandler(failingStatusProvider),
+                new AmountLimitHandler(new FraudProperties()),
+                new DailyLimitHandler(
+                        accountId -> BigDecimal.ZERO,
+                        accountId -> new BigDecimal("5000.00")),
+                new VelocityLimitHandler(
+                        new FakeVelocityPaymentProvider(0, false),
+                        new FraudProperties()));
+
+        assertThrows(InvalidFraudCheckRequestException.class, () -> service.checkFraud(null));
+        assertThrows(InvalidFraudCheckRequestException.class, () -> service.checkFraud(
+                new FraudCheckRequest(null, new BigDecimal("100.00"))));
+        assertThrows(InvalidFraudCheckRequestException.class, () -> service.checkFraud(
+                new FraudCheckRequest("   ", new BigDecimal("100.00"))));
+        assertThrows(InvalidFraudCheckRequestException.class, () -> service.checkFraud(
+                new FraudCheckRequest("ACC-1", null)));
+        assertThrows(InvalidFraudCheckRequestException.class, () -> service.checkFraud(
+                new FraudCheckRequest("ACC-1", BigDecimal.ZERO)));
+        assertThrows(InvalidFraudCheckRequestException.class, () -> service.checkFraud(
+                new FraudCheckRequest("ACC-1", new BigDecimal("-10.00"))));
+        assertThrows(InvalidFraudCheckRequestException.class, () -> service.checkFraud(
+                new FraudCheckRequest("ACC-1", new BigDecimal("100.123"))));
+    }
+
+    @Test
+    void shouldRejectInvalidProviderResponsesAcrossChainWithoutLeakingInternals() {
+        FraudCheckService service = new FraudCheckService(
+                new BlockedAccountHandler(accountId -> false),
+                new AmountLimitHandler(new FraudProperties()),
+                new DailyLimitHandler(
+                        accountId -> null,
+                        accountId -> new BigDecimal("5000.00")),
+                new VelocityLimitHandler(
+                        new FakeVelocityPaymentProvider(0, false),
+                        new FraudProperties()));
+
+        InvalidFraudProviderDataException ex = assertThrows(
+                InvalidFraudProviderDataException.class,
+                () -> service.checkFraud(
+                        new FraudCheckRequest("ACC-1", new BigDecimal("100.00"))));
+        assertFalse(ex.getMessage().contains("ACC-1"));
+    }
+
     private FraudCheckService createService(
             boolean blocked,
             String todayTotal,
             String dailyLimit,
             int paymentCount,
             boolean temporarilyBlocked) {
+
+        FraudProperties fraudProperties = new FraudProperties();
 
         AccountStatusProvider accountStatusProvider =
                 accountId -> blocked;
@@ -149,7 +203,7 @@ class FraudCheckServiceTest {
                 new BlockedAccountHandler(accountStatusProvider);
 
         AmountLimitHandler amountHandler =
-                new AmountLimitHandler();
+                new AmountLimitHandler(fraudProperties);
 
         DailyLimitHandler dailyHandler =
                 new DailyLimitHandler(
@@ -158,7 +212,7 @@ class FraudCheckServiceTest {
                 );
 
         VelocityLimitHandler velocityHandler =
-                new VelocityLimitHandler(velocityPaymentProvider);
+                new VelocityLimitHandler(velocityPaymentProvider, fraudProperties);
 
         return new FraudCheckService(
                 blockedHandler,
