@@ -3,7 +3,9 @@ package com.example.paylink.fraud.chain;
 import com.example.paylink.fraud.dto.FraudCheckRequest;
 import com.example.paylink.fraud.dto.FraudCheckResult;
 import com.example.paylink.fraud.provider.VelocityPaymentProvider;
+import org.springframework.stereotype.Component;
 
+@Component
 public class VelocityLimitHandler implements FraudCheckHandler {
 
     private final VelocityPaymentProvider velocityPaymentProvider;

@@ -3,7 +3,9 @@ package com.example.paylink.fraud.chain;
 import java.math.BigDecimal;
 import com.example.paylink.fraud.dto.FraudCheckRequest;
 import com.example.paylink.fraud.dto.FraudCheckResult;
+import org.springframework.stereotype.Component;
 
+@Component
 public class AmountLimitHandler implements FraudCheckHandler {
 
     private static final BigDecimal MIN_AMOUNT = new BigDecimal("5.00");

@@ -3,7 +3,9 @@ package com.example.paylink.fraud.chain;
 import com.example.paylink.fraud.dto.FraudCheckRequest;
 import com.example.paylink.fraud.dto.FraudCheckResult;
 import com.example.paylink.fraud.provider.AccountStatusProvider;
+import org.springframework.stereotype.Component;
 
+@Component
 public class BlockedAccountHandler implements FraudCheckHandler {
 
     private final AccountStatusProvider accountStatusProvider;

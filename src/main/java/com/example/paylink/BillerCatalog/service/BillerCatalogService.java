@@ -3,6 +3,7 @@ package com.example.paylink.BillerCatalog.service;
 
 import com.example.paylink.BillerCatalog.model.Biller;
 import com.example.paylink.BillerCatalog.model.BillerService;
+import com.example.paylink.BillerCatalog.model.IntegrationProtocol;
 import com.example.paylink.BillerCatalog.repository.BillerRepository;
 import com.example.paylink.BillerCatalog.repository.BillerServiceRepository;
 import com.example.paylink.BillerCatalog.dto.BillerRequest;
@@ -116,9 +117,10 @@ public class BillerCatalogService {
         boolean enabled = request.enabled() == null
                 || request.enabled();
 
+        IntegrationProtocol protocol = IntegrationProtocol.from(request.integrationProtocol());
         Biller biller = new Biller(
                 request.name(),
-                request.integrationProtocol(),
+                protocol.name(),
                 enabled
         );
 
@@ -140,7 +142,7 @@ public class BillerCatalogService {
                 ));
 
         biller.setName(request.name());
-        biller.setIntegrationProtocol(request.integrationProtocol());
+        biller.setIntegrationProtocol(IntegrationProtocol.from(request.integrationProtocol()).name());
 
         if (request.enabled() != null) {
             biller.setEnabled(request.enabled());
@@ -287,6 +289,79 @@ public class BillerCatalogService {
         return mapToServiceResponse(updatedService);
     }
 
+
+    /** Returns one active biller after verifying that it can accept payments. */
+    @Transactional(readOnly = true)
+    public BillerResponse getActiveBillerById(String billerId) {
+        Biller biller = billerRepository.findById(billerId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Biller not found"));
+        if (!biller.isEnabled()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Biller is disabled");
+        }
+        return mapToBillerResponse(biller);
+    }
+
+    /** Returns one active service belonging to the supplied active biller. */
+    @Transactional(readOnly = true)
+    public BillerServiceResponse getActiveServiceById(String billerId, String serviceId) {
+        getActiveBillerById(billerId);
+        BillerService service = billerServiceRepository
+                .findByServiceIdAndBiller_BillerId(serviceId, billerId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Service not found for the supplied biller"));
+        if (!service.isEnabled()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Biller service is disabled");
+        }
+        return mapToServiceResponse(service);
+    }
+
+    /** Validates an amount against the configured limits of an active service. */
+    @Transactional(readOnly = true)
+    public BillerServiceResponse validatePaymentAmount(String billerId, String serviceId, BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment amount must be positive");
+        }
+        BillerServiceResponse service = getActiveServiceById(billerId, serviceId);
+        if (amount.compareTo(service.minPayment()) < 0 || amount.compareTo(service.maxPayment()) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Payment amount must be between " + service.minPayment() + " and " + service.maxPayment());
+        }
+        return service;
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isInquirySupported(String billerId, String serviceId) {
+        return getActiveServiceById(billerId, serviceId).inquirySupported();
+    }
+
+    /** Required fields are stored as comma-separated names or a JSON string array. */
+    @Transactional(readOnly = true)
+    public List<String> getRequiredInputFields(String billerId, String serviceId) {
+        String raw = getActiveServiceById(billerId, serviceId).requiredInputFields();
+        if (raw == null || raw.isBlank()) return List.of();
+        String value = raw.trim();
+        if (value.startsWith("[") && value.endsWith("]")) {
+            value = value.substring(1, value.length() - 1);
+        }
+        return java.util.Arrays.stream(value.split(","))
+                .map(String::trim)
+                .map(item -> item.replaceAll("^\"|\"$", ""))
+                .filter(item -> !item.isBlank())
+                .distinct()
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public void validateCustomerInputs(String billerId, String serviceId, java.util.Map<String, String> inputs) {
+        java.util.Map<String, String> safeInputs = inputs == null ? java.util.Map.of() : inputs;
+        List<String> missing = getRequiredInputFields(billerId, serviceId).stream()
+                .filter(field -> safeInputs.get(field) == null || safeInputs.get(field).isBlank())
+                .toList();
+        if (!missing.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Missing required customer input fields: " + String.join(", ", missing));
+        }
+    }
 
     // 9. Validate Service Payment Limits
     private void validatePaymentLimits(

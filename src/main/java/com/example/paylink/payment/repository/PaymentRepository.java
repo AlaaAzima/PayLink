@@ -1,10 +1,10 @@
 package com.example.paylink.payment.repository;
-import com.example.paylink.payment.model.Payment;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
 
-@Repository
+import com.example.paylink.payment.model.Payment;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+
 public interface PaymentRepository extends JpaRepository<Payment, String> {
-    Payment findByPaymentId(String paymentId);
-    Payment findByReference(String reference);
+    Optional<Payment> findByReference(String reference);
+    Optional<Payment> findByCustomerIdAndIdempotencyKey(String customerId, String idempotencyKey);
 }

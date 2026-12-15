@@ -7,7 +7,9 @@ import com.example.paylink.fraud.chain.DailyLimitHandler;
 import com.example.paylink.fraud.chain.VelocityLimitHandler;
 import com.example.paylink.fraud.dto.FraudCheckRequest;
 import com.example.paylink.fraud.dto.FraudCheckResult;
+import org.springframework.stereotype.Service;
 
+@Service
 public class FraudCheckService {
 
     private final FraudCheckHandler firstHandler;

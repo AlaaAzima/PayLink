@@ -10,5 +10,6 @@ public interface BillerServiceRepository  extends JpaRepository<BillerService, S
     // get all services for a biller
     List<BillerService> findByBiller_BillerId(String billerId);
     List<BillerService> findByBiller_BillerIdAndEnabledTrue(String billerId);
+    java.util.Optional<BillerService> findByServiceIdAndBiller_BillerId(String serviceId, String billerId);
 
 }

@@ -5,7 +5,9 @@ import com.example.paylink.fraud.dto.FraudCheckRequest;
 import com.example.paylink.fraud.dto.FraudCheckResult;
 import com.example.paylink.fraud.provider.DailyPaymentProvider;
 import com.example.paylink.fraud.provider.AccountLimitProvider;
+import org.springframework.stereotype.Component;
 
+@Component
 public class DailyLimitHandler implements FraudCheckHandler {
 
     private final DailyPaymentProvider dailyPaymentProvider;
