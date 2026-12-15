@@ -46,7 +46,7 @@ public class PaymentFeeCalculator {
         else if (name.contains("mobile") || name.contains("top up") || name.contains("top-up") || name.contains("recharge"))
             strategy = new PercentageFeeStrategy(mobileRate, mobileMinimum);
         else if (name.contains("internet")) strategy = new TieredFeeStrategy(internetThreshold, internetLow, internetHigh);
-        else throw new IllegalArgumentException("No fee policy configured for service: " + service.name());
+        else throw new IllegalArgumentException("No fee policy configured for service: " + service.serviceName());
         return money(strategy.calculate(amount));
     }
     private BigDecimal money(BigDecimal value) { return value.setScale(2, RoundingMode.HALF_UP); }
