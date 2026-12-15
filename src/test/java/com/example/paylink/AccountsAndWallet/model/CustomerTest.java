@@ -77,4 +77,23 @@ class CustomerTest {
                 InvalidVerificationUpgradeException.class,
                 () -> customer.upgradeTo(basicLevel));
     }
+
+    @Test
+    void shouldBlockAndUnblockCustomerAndExpireTemporaryBlock() {
+        Customer customer = Customer.register("sara@paylink.eg", basicLevel, Instant.parse("2026-12-15T10:00:00Z"));
+
+        customer.block("Suspicious", Instant.parse("2026-12-15T10:05:00Z"));
+        assertTrue(customer.isBlocked(Instant.parse("2026-12-15T10:05:00Z")));
+        assertEquals("Suspicious", customer.getBlockReason());
+        assertFalse(customer.isBlocked(Instant.parse("2026-12-15T10:05:01Z")));
+        assertTrue(customer.unblockIfExpired(Instant.parse("2026-12-15T10:05:01Z")));
+        assertEquals(AccountStatus.ACTIVE, customer.getAccountStatus());
+        assertFalse(customer.isBlocked(Instant.parse("2026-12-15T10:05:01Z")));
+
+        customer.block("Permanent", null);
+        assertTrue(customer.isBlocked(Instant.parse("2026-12-20T00:00:00Z")));
+        customer.unblock();
+        assertEquals(AccountStatus.ACTIVE, customer.getAccountStatus());
+        assertEquals(null, customer.getBlockReason());
+    }
 }

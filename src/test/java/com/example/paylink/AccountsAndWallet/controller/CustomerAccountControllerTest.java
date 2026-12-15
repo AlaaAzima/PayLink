@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.paylink.AccountsAndWallet.dto.CustomerResponse;
+import com.example.paylink.AccountsAndWallet.dto.WalletSummaryResponse;
 import com.example.paylink.AccountsAndWallet.exception.AccountBlockedException;
 import com.example.paylink.AccountsAndWallet.exception.AccountNotFoundException;
 import com.example.paylink.AccountsAndWallet.exception.DuplicateAccountException;
@@ -123,5 +124,23 @@ class CustomerAccountControllerTest {
 
         mockMvc.perform(get("/api/customers/missing"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void getCustomerByIdentifierAndWalletShouldReturn200() throws Exception {
+        CustomerResponse response = new CustomerResponse(
+                "cust-1", "01012345678", AccountStatus.ACTIVE, null, null,
+                VerificationTier.BASIC, new BigDecimal("5000.00"), "wallet-1", "EGP", Instant.now());
+        when(customerAccountService.getCustomerByIdentifier("01012345678")).thenReturn(response);
+        when(customerAccountService.getCustomerWallet("cust-1"))
+                .thenReturn(new WalletSummaryResponse("wallet-1", "CUSTOMER", "cust-1", "EGP", Instant.now()));
+
+        mockMvc.perform(get("/api/customers/by-identifier").param("identifier", "01012345678"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.customerId").value("cust-1"));
+        mockMvc.perform(get("/api/customers/cust-1/wallet"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.walletId").value("wallet-1"))
+                .andExpect(jsonPath("$.ownerType").value("CUSTOMER"));
     }
 }

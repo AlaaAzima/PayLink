@@ -84,4 +84,46 @@ class DefaultNotificationTemplateRendererTest {
         assertThrows(NullPointerException.class,
                 () -> renderer.render(nullReasonEvent, null));
     }
+
+    @Test
+    void shouldRenderWithCustomConfiguredTemplatesAndDefaultFallbackValues() {
+        NotificationProperties properties = new NotificationProperties();
+        NotificationProperties.Templates templates = properties.getTemplates();
+        templates.setSmsCompleted("SMS OK {paymentReference}|{billerName}|{totalAmount}|{currency}");
+        templates.setSmsFailed("SMS FAIL {paymentReference}|{failureReason}");
+        templates.setPushCompletedTitle("Custom Success {paymentReference}");
+        templates.setPushCompletedBody("Push body {billerName} {totalAmount} {currency}");
+        templates.setPushFailedTitle("Custom Fail {paymentReference}");
+        templates.setPushFailedBody("Push fail {failureReason}");
+        templates.setEmailCompletedSubject("Subject {paymentReference}");
+        templates.setEmailCompletedBody("Email body {billerName} {totalAmount} {currency}");
+        templates.setEmailFailedSubject("Fail Subject {paymentReference}");
+        templates.setEmailFailedBody("Fail body {failureReason}");
+
+        DefaultNotificationTemplateRenderer customRenderer =
+                new DefaultNotificationTemplateRenderer(properties);
+
+        PaymentOutcomeEvent missingValuesEvent = new PaymentOutcomeEvent(
+                "evt-4",
+                "pay-4",
+                "PAY-4",
+                "cust-4",
+                "ElectroCo",
+                new BigDecimal("10.00"),
+                "egp",
+                NotificationOutcomeType.PAYMENT_COMPLETED,
+                null,
+                Instant.now());
+
+        NotificationMessage sms = customRenderer.render(missingValuesEvent, NotificationChannel.SMS);
+        NotificationMessage push = customRenderer.render(missingValuesEvent, NotificationChannel.PUSH);
+        NotificationMessage email = customRenderer.render(missingValuesEvent, NotificationChannel.EMAIL);
+
+        assertEquals("SMS OK PAY-4|ElectroCo|10.00|EGP", sms.body());
+        assertNull(sms.subject());
+        assertEquals("Custom Success PAY-4", push.subject());
+        assertTrue(push.body().contains("ElectroCo 10.00 EGP"));
+        assertEquals("Subject PAY-4", email.subject());
+        assertTrue(email.body().contains("ElectroCo 10.00 EGP"));
+    }
 }

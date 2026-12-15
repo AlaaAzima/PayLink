@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.paylink.AccountsAndWallet.dto.AgentResponse;
 import com.example.paylink.AccountsAndWallet.dto.WalletSummaryResponse;
+import com.example.paylink.AccountsAndWallet.exception.AccountNotFoundException;
 import com.example.paylink.AccountsAndWallet.exception.DuplicateAccountException;
 import com.example.paylink.AccountsAndWallet.model.AccountStatus;
 import com.example.paylink.AccountsAndWallet.service.AgentAccountService;
@@ -85,5 +86,25 @@ class AgentAccountControllerTest {
                 .andExpect(jsonPath("$.walletId").value("wallet-a1"))
                 .andExpect(jsonPath("$.ownerType").value("AGENT"))
                 .andExpect(jsonPath("$.currency").value("EGP"));
+    }
+
+    @Test
+    void getAgentEndpointsShouldReturn200And404() throws Exception {
+        AgentResponse response = new AgentResponse(
+                "agent-1", "TERM-001", AccountStatus.ACTIVE, null, "STANDARD",
+                "wallet-a1", "EGP", Instant.now());
+        when(agentAccountService.getAgentById("agent-1")).thenReturn(response);
+        when(agentAccountService.getAgentByTerminalId("TERM-001")).thenReturn(response);
+        when(agentAccountService.getAgentById("missing"))
+                .thenThrow(new AccountNotFoundException("Agent not found"));
+
+        mockMvc.perform(get("/api/agents/agent-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.agentId").value("agent-1"));
+        mockMvc.perform(get("/api/agents/by-terminal/TERM-001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.terminalId").value("TERM-001"));
+        mockMvc.perform(get("/api/agents/missing"))
+                .andExpect(status().isNotFound());
     }
 }
