@@ -143,6 +143,38 @@ class NotificationServiceImplTest {
     }
 
     @Test
+    void shouldReturnNotificationsByCustomerIdAndRejectBlankInput() {
+        Notification pending = Notification.createPending(
+                "evt-cust-1",
+                "pay-cust-1",
+                "PAY-CUST-1",
+                "cust-1",
+                NotificationOutcomeType.PAYMENT_COMPLETED,
+                NotificationChannel.SMS,
+                "mock-SMS:cust-1",
+                null,
+                "Body",
+                currentTime);
+        when(notificationRepository.findByCustomerIdOrderByCreatedAtDesc("cust-1"))
+                .thenReturn(List.of(pending));
+
+        List<com.example.paylink.notification.dto.NotificationResponse> responses =
+                service.getNotificationsByCustomerId(" cust-1 ");
+
+        assertEquals(1, responses.size());
+        assertEquals("cust-1", responses.get(0).customerId());
+        assertEquals("pay-cust-1", responses.get(0).paymentId());
+        assertEquals(NotificationChannel.SMS, responses.get(0).channel());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.getNotificationsByCustomerId(" "));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.getNotificationsByCustomerId(null));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.getNotificationsByPaymentId("   "));
+    }
+
+    @Test
     void shouldAlsoSendEmailWhenExplicitlyEnabled() {
         properties.getChannels().setEmailEnabled(true);
         when(smsSender.send(any())).thenReturn(NotificationDeliveryResult.success("SMS-1"));
