@@ -12,9 +12,16 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Locale;
 
+/**
+ * Adapter behind {@link PaymentFeePort}. It delegates the actual fee amounts to the Fees module
+ * strategies (fixed / percentage / tiered) and applies the configured zero-fee promotion and
+ * the 40% agent commission split, so Payment Processing never re-implements fee rules and never
+ * trusts a client-supplied fee.
+ */
 @Service
-public class PaymentFeeCalculator {
+public class PaymentFeeCalculator implements PaymentFeePort {
     private final BigDecimal utilityFee, mobileRate, mobileMinimum, internetThreshold, internetLow, internetHigh;
+    private final BigDecimal agentCommissionRate;
     private final boolean promotionEnabled;
     private final String promotionBillerId;
     private final LocalDate promotionStart, promotionEnd;
@@ -29,11 +36,40 @@ public class PaymentFeeCalculator {
             @Value("${paylink.promotion.enabled:false}") boolean promotionEnabled,
             @Value("${paylink.promotion.biller-id:}") String promotionBillerId,
             @Value("${paylink.promotion.start:2000-01-01}") LocalDate promotionStart,
-            @Value("${paylink.promotion.end:2000-01-01}") LocalDate promotionEnd) {
+            @Value("${paylink.promotion.end:2000-01-01}") LocalDate promotionEnd,
+            @Value("${paylink.fees.agent-commission-rate:0.40}") BigDecimal agentCommissionRate) {
         this.utilityFee=utilityFee; this.mobileRate=mobileRate; this.mobileMinimum=mobileMinimum;
         this.internetThreshold=internetThreshold; this.internetLow=internetLow; this.internetHigh=internetHigh;
         this.promotionEnabled=promotionEnabled; this.promotionBillerId=promotionBillerId;
         this.promotionStart=promotionStart; this.promotionEnd=promotionEnd;
+        this.agentCommissionRate=agentCommissionRate;
+    }
+
+    @Override
+    public FeeQuote quote(String billerId, PaymentCatalogServiceInfo service, BigDecimal principalAmount) {
+        BigDecimal fee = calculate(billerId, service, principalAmount);
+        BigDecimal commission = calculateAgentCommission(fee);
+        return new FeeQuote(fee, commission, calculatePlatformShare(fee, commission));
+    }
+
+    @Override
+    public BigDecimal calculateAgentCommission(BigDecimal serviceFee) {
+        if (serviceFee == null || serviceFee.signum() < 0) {
+            throw new IllegalArgumentException("serviceFee must not be null or negative");
+        }
+        return money(serviceFee.multiply(agentCommissionRate));
+    }
+
+    @Override
+    public BigDecimal calculatePlatformShare(BigDecimal serviceFee, BigDecimal agentCommission) {
+        if (serviceFee == null || agentCommission == null
+                || serviceFee.signum() < 0 || agentCommission.signum() < 0) {
+            throw new IllegalArgumentException("Amounts must not be null or negative");
+        }
+        if (agentCommission.compareTo(serviceFee) > 0) {
+            throw new IllegalArgumentException("Agent commission cannot exceed the service fee");
+        }
+        return money(serviceFee.subtract(agentCommission));
     }
 
     public BigDecimal calculate(String billerId, PaymentCatalogServiceInfo service, BigDecimal amount) {

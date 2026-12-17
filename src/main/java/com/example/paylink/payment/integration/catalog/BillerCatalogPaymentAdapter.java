@@ -10,6 +10,12 @@ import java.util.Map;
 public class BillerCatalogPaymentAdapter implements PaymentCatalogPort {
     private final BillerCatalogService catalog;
     public BillerCatalogPaymentAdapter(BillerCatalogService catalog) { this.catalog = catalog; }
+    @Override public PaymentCatalogServiceInfo getService(String billerId, String serviceId) {
+        var service = catalog.getActiveServiceById(billerId, serviceId);
+        return new PaymentCatalogServiceInfo(service.serviceId(), service.billerId(), service.billerName(),
+                service.name(), service.requiredInputFields(), service.minPayment(), service.maxPayment(),
+                service.inquirySupported());
+    }
     @Override public PaymentCatalogServiceInfo validateServiceAndAmount(String billerId, String serviceId, BigDecimal amount) {
         var service = catalog.validatePaymentAmount(billerId, serviceId, amount);
         return new PaymentCatalogServiceInfo(service.serviceId(), service.billerId(), service.billerName(),

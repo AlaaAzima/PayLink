@@ -4,6 +4,11 @@ import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.util.Map;
 
+/**
+ * Create-payment request. {@code serviceFee} is accepted for backward compatibility but always
+ * ignored: the fee and total are calculated server-side by Fees and Commissions, and clients
+ * can never set payment status, fee or total themselves.
+ */
 public record CreatePaymentRequest(
     @NotBlank String customerId,
     String agentId,

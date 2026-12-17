@@ -26,14 +26,29 @@ public class Payment {
     @Column(name = "agent_id")
     private String agentId;
 
+    @Column(name = "wallet_id", length = 36)
+    private String walletId;
+
     @Column(name = "biller_id", nullable = false, updatable = false)
     private String billerId;
+
+    @Column(name = "biller_name", length = 120)
+    private String billerName;
 
     @Column(name = "biller_service_id", nullable = false, updatable = false)
     private String billerServiceId;
 
+    @Column(name = "service_name", length = 120)
+    private String serviceName;
+
     @Column(name = "bill_inquiry_id")
     private String billInquiryId;
+
+    @Column(name = "customer_inputs", length = 4000)
+    private String customerInputs;
+
+    @Column(name = "request_fingerprint", length = 64)
+    private String requestFingerprint;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "state", nullable = false, length = 30)
@@ -57,6 +72,21 @@ public class Payment {
     @Column(name = "failure_reason", length = 500)
     private String failureReason;
 
+    @Column(name = "biller_reference", length = 120)
+    private String billerReference;
+
+    @Column(name = "biller_response_code", length = 120)
+    private String billerResponseCode;
+
+    @Column(name = "biller_response_message", length = 500)
+    private String billerResponseMessage;
+
+    @Column(name = "retry_count", nullable = false)
+    private int retryCount;
+
+    @Column(name = "next_retry_at")
+    private LocalDateTime nextRetryAt;
+
     @Version
     @Column(name = "version", nullable = false)
     private Long version;
@@ -73,12 +103,24 @@ public class Payment {
                    String billerServiceId, String billInquiryId,
                    BigDecimal principalAmount, BigDecimal serviceFee,
                    BigDecimal totalAmount, String currency, String idempotencyKey) {
+        this(customerId, agentId, null, billerId, null, billerServiceId, null, billInquiryId,
+                principalAmount, serviceFee, totalAmount, currency, idempotencyKey, null, null);
+    }
+
+    public Payment(String customerId, String agentId, String walletId, String billerId,
+                   String billerName, String billerServiceId, String serviceName,
+                   String billInquiryId, BigDecimal principalAmount, BigDecimal serviceFee,
+                   BigDecimal totalAmount, String currency, String idempotencyKey,
+                   String customerInputs, String requestFingerprint) {
         this.paymentId = UUID.randomUUID().toString();
         this.reference = UUID.randomUUID().toString();
         this.customerId = requireText(customerId, "customerId");
         this.agentId = agentId;
+        this.walletId = walletId;
         this.billerId = requireText(billerId, "billerId");
+        this.billerName = billerName;
         this.billerServiceId = requireText(billerServiceId, "billerServiceId");
+        this.serviceName = serviceName;
         this.billInquiryId = billInquiryId;
         this.principalAmount = requireMoney(principalAmount, "principalAmount");
         this.serviceFee = requireMoney(serviceFee, "serviceFee");
@@ -91,6 +133,9 @@ public class Payment {
         if (this.currency.length() != 3) throw new IllegalArgumentException("currency must be a 3-letter code");
         this.idempotencyKey = requireText(idempotencyKey, "idempotencyKey");
         if (this.idempotencyKey.length() > 100) throw new IllegalArgumentException("idempotencyKey exceeds 100 characters");
+        this.customerInputs = customerInputs;
+        this.requestFingerprint = requestFingerprint;
+        this.retryCount = 0;
         this.state = PaymentStatus.INITIATED;
     }
 
@@ -113,6 +158,30 @@ public class Payment {
         this.failureReason = reason == null ? null : reason.substring(0, Math.min(reason.length(), 500));
     }
 
+    public void recordBillerResponse(String billerReference, String code, String message) {
+        this.billerReference = truncate(billerReference, 120);
+        this.billerResponseCode = truncate(code, 120);
+        this.billerResponseMessage = truncate(message, 500);
+    }
+
+    /** Schedules the next UNKNOWN re-query; the attempt counter advances with each scheduling. */
+    public void markRetryScheduled(LocalDateTime nextRetryAt) {
+        this.retryCount = this.retryCount + 1;
+        this.nextRetryAt = nextRetryAt;
+    }
+
+    public void clearNextRetry() {
+        this.nextRetryAt = null;
+    }
+
+    private static String truncate(String value, int maxLength) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.substring(0, Math.min(trimmed.length(), maxLength));
+    }
+
     private static String requireText(String value, String name) {
         if (value == null || value.isBlank()) throw new IllegalArgumentException(name + " is required");
         return value.trim();
@@ -127,9 +196,14 @@ public class Payment {
     public String getReference() { return reference; }
     public String getCustomerId() { return customerId; }
     public String getAgentId() { return agentId; }
+    public String getWalletId() { return walletId; }
     public String getBillerId() { return billerId; }
+    public String getBillerName() { return billerName; }
     public String getBillerServiceId() { return billerServiceId; }
+    public String getServiceName() { return serviceName; }
     public String getBillInquiryId() { return billInquiryId; }
+    public String getCustomerInputs() { return customerInputs; }
+    public String getRequestFingerprint() { return requestFingerprint; }
     public PaymentStatus getState() { return state; }
     public BigDecimal getPrincipalAmount() { return principalAmount; }
     public BigDecimal getServiceFee() { return serviceFee; }
@@ -137,6 +211,11 @@ public class Payment {
     public String getCurrency() { return currency; }
     public String getIdempotencyKey() { return idempotencyKey; }
     public String getFailureReason() { return failureReason; }
+    public String getBillerReference() { return billerReference; }
+    public String getBillerResponseCode() { return billerResponseCode; }
+    public String getBillerResponseMessage() { return billerResponseMessage; }
+    public int getRetryCount() { return retryCount; }
+    public LocalDateTime getNextRetryAt() { return nextRetryAt; }
     public Long getVersion() { return version; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

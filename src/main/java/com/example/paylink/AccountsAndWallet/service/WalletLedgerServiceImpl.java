@@ -15,6 +15,7 @@ import com.example.paylink.AccountsAndWallet.model.WalletOwnerType;
 import com.example.paylink.AccountsAndWallet.repository.LedgerEntryRepository;
 import com.example.paylink.AccountsAndWallet.repository.WalletRepository;
 import com.example.paylink.AccountsAndWallet.service.LedgerBalanceCalculator.DerivedBalances;
+import com.example.paylink.audit.service.AuditLoggingService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Objects;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -34,14 +36,25 @@ public class WalletLedgerServiceImpl implements WalletLedgerService {
     private final WalletRepository walletRepository;
     private final LedgerEntryRepository ledgerEntryRepository;
     private final LedgerBalanceCalculator balanceCalculator;
+    private final AuditLoggingService auditLoggingService;
+
+    @Autowired
+    public WalletLedgerServiceImpl(
+            WalletRepository walletRepository,
+            LedgerEntryRepository ledgerEntryRepository,
+            LedgerBalanceCalculator balanceCalculator,
+            AuditLoggingService auditLoggingService) {
+        this.walletRepository = walletRepository;
+        this.ledgerEntryRepository = ledgerEntryRepository;
+        this.balanceCalculator = balanceCalculator;
+        this.auditLoggingService = auditLoggingService;
+    }
 
     public WalletLedgerServiceImpl(
             WalletRepository walletRepository,
             LedgerEntryRepository ledgerEntryRepository,
             LedgerBalanceCalculator balanceCalculator) {
-        this.walletRepository = walletRepository;
-        this.ledgerEntryRepository = ledgerEntryRepository;
-        this.balanceCalculator = balanceCalculator;
+        this(walletRepository, ledgerEntryRepository, balanceCalculator, null);
     }
 
     @Override
@@ -400,6 +413,13 @@ public class WalletLedgerServiceImpl implements WalletLedgerService {
 
         try {
             LedgerEntry saved = ledgerEntryRepository.saveAndFlush(entry);
+            if (auditLoggingService != null) {
+                auditLoggingService.recordFinancialMovement(
+                        wallet.getWalletId(),
+                        normalizedEventRef,
+                        entryType.name(),
+                        description);
+            }
             return mapToEntryResponse(saved);
         } catch (DataIntegrityViolationException ex) {
             return ledgerEntryRepository.findByEventReference(normalizedEventRef)
