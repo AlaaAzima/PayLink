@@ -32,14 +32,16 @@ export const options = {
       rate: RATE,
       timeUnit: '1s',
       duration: DURATION,
-      preAllocatedVUs: 150,
-      maxVUs: 400,
+      preAllocatedVUs: 200,
+      maxVUs: 600,
     },
   },
   thresholds: {
+    dropped_iterations: ['count==0'],
     http_req_failed: ['rate<0.01'],
     paylink_payment_error_rate: ['rate<0.01'],
-    http_req_duration: ['p(95)<2000', 'p(99)<5000'],
+    http_req_duration: ['avg<2000', 'p(95)<2000', 'p(99)<5000'],
+    'http_req_duration{phase:payment}': ['avg<2000', 'p(95)<2000', 'p(99)<5000'],
   },
 };
 
@@ -92,7 +94,12 @@ export function setup() {
       }
     }
     if (topUpReqs.length > 0) {
-      http.batch(topUpReqs);
+      const topUpResponses = http.batch(topUpReqs);
+      for (let k = 0; k < topUpResponses.length; k++) {
+        if (topUpResponses[k].status < 200 || topUpResponses[k].status >= 300) {
+          throw new Error(`Setup top-up failed with status ${topUpResponses[k].status}: ${topUpResponses[k].body}`);
+        }
+      }
     }
   }
 
@@ -121,7 +128,7 @@ export default function (data) {
 
   const res = http.post(`${BASE_URL}/api/payments`, payload, {
     headers: { 'Content-Type': 'application/json' },
-    tags: { name: 'POST /api/payments' },
+    tags: { phase: 'payment', name: 'POST /api/payments' },
   });
 
   let isCompleted = false;

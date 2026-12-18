@@ -281,7 +281,9 @@ public class WalletLedgerServiceImpl implements WalletLedgerService {
             String paymentReference,
             String eventReference,
             String description) {
-        Wallet platformWallet = findPlatformWalletForUpdate();
+        // FEE_CREDIT is append-only and enforces idempotency via uk_ledger_event_reference;
+        // avoid a pessimistic write lock on the single platform wallet row across concurrent payments.
+        Wallet platformWallet = findPlatformWallet();
         return appendLockedEntry(
                 platformWallet,
                 LedgerEntryType.FEE_CREDIT,
@@ -562,6 +564,15 @@ public class WalletLedgerServiceImpl implements WalletLedgerService {
                         walletId.trim(), ownerType, ownerId.trim())
                 .orElseThrow(() -> new AccountNotFoundException(
                         "Wallet not found with id: " + walletId));
+    }
+
+    private Wallet findPlatformWallet() {
+        return walletRepository
+                .findByOwnerTypeAndOwnerId(
+                        WalletOwnerType.PLATFORM,
+                        PlatformWalletInitializer.PAYLINK_REVENUE_SYSTEM_CODE)
+                .orElseThrow(() -> new AccountNotFoundException(
+                        "Platform revenue wallet is not initialized"));
     }
 
     private Wallet findPlatformWalletForUpdate() {

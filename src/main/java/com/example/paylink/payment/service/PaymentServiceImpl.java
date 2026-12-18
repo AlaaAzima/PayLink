@@ -26,14 +26,17 @@ import com.example.paylink.payment.model.IdempotencyRecord;
 import com.example.paylink.payment.model.Payment;
 import com.example.paylink.payment.repository.PaymentRepository;
 import com.example.paylink.payment.repository.PaymentStateTransitionRepository;
+import jakarta.annotation.PreDestroy;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,6 +65,7 @@ public class PaymentServiceImpl implements PaymentService, PaymentSettlementRead
     private final CustomerAccountService customerAccountService;
     private final PaymentWalletService paymentWalletService;
     private final PaymentProperties paymentProperties;
+    private final ExecutorService billerCallExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
     public PaymentServiceImpl(PaymentRepository paymentRepository,
                               PaymentStateTransitionRepository transitionRepository,
@@ -132,6 +136,11 @@ public class PaymentServiceImpl implements PaymentService, PaymentSettlementRead
         return PaymentResponse.from(transactionService.applyBillerResult(paymentId, result));
     }
 
+    @PreDestroy
+    void shutdownBillerExecutor() {
+        billerCallExecutor.close();
+    }
+
     /**
      * A live biller is an untrusted network boundary. The payment transaction must not wait
      * indefinitely while the wallet hold is already committed; a timeout is normalized to
@@ -139,7 +148,7 @@ public class PaymentServiceImpl implements PaymentService, PaymentSettlementRead
      */
     private BillerPaymentResult callBillerWithTimeout(BillerPaymentRequest request) {
         CompletableFuture<BillerPaymentResult> call =
-                CompletableFuture.supplyAsync(() -> billerPaymentPort.pay(request));
+                CompletableFuture.supplyAsync(() -> billerPaymentPort.pay(request), billerCallExecutor);
         try {
             return call.get(paymentProperties.getBillerTimeout().toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException ex) {

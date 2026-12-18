@@ -12,6 +12,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.concurrent.Executors;
 
 abstract class AbstractHttpBillerAdapter implements BillerAdapter {
     protected final HttpClient client;
@@ -20,7 +21,11 @@ abstract class AbstractHttpBillerAdapter implements BillerAdapter {
     protected final String baseUrl;
 
     AbstractHttpBillerAdapter(BillerIntegrationProperties properties, ObjectMapper mapper, String baseUrl) {
-        this.client = HttpClient.newBuilder().connectTimeout(properties.getConnectTimeout()).build();
+        this.client = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(properties.getConnectTimeout())
+                .executor(Executors.newVirtualThreadPerTaskExecutor())
+                .build();
         this.mapper = mapper;
         this.requestTimeout = properties.getRequestTimeout();
         this.baseUrl = baseUrl.replaceAll("/$", "");

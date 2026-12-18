@@ -32,7 +32,7 @@ public final class MockBillerServer {
     private MockBillerServer() { }
     public static void main(String[] args) throws Exception {
         int port = Integer.parseInt(System.getenv().getOrDefault("PORT", "8091"));
-        HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 0);
+        HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 512);
         server.createContext("/", MockBillerServer::handle);
         server.setExecutor(Executors.newCachedThreadPool());
         server.start();

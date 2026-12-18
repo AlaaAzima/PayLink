@@ -39,3 +39,168 @@
 | 2. Biller Catalog – DTOs & Validation | **Role:** Act as a Java Backend Developer.<br>**Task:** Create the Request and Response DTOs for the Biller Catalog module, including validation rules for biller and service data.<br>**Constraints:** Use the existing entities, apply appropriate Jakarta validation annotations, and avoid exposing JPA entities directly through API responses.<br>**Output:** DTO classes and a summary of the validation rules. |
 | 3. Biller Catalog – Service Layer | **Role:** Act as a Senior Spring Boot Backend Developer.<br>**Task:** Implement BillerCatalogService to handle adding, updating, disabling, and retrieving billers and their services.<br>**Business Rules:** Each service has independent payment limits, with defaults of 5 EGP and 10,000 EGP. Validate that limits stay within the allowed range and that the minimum does not exceed the maximum.<br>**Constraints:** Use the existing repositories and DTOs, preserve records when disabling them, and keep the business logic inside the service layer.<br>**Output:** Service implementation and test results. |
 | 4. Biller Catalog – REST Controller | **Role:** Act as a Spring Boot Backend Developer.<br>**Task:** Create BillerController to expose REST endpoints for all Biller Catalog operations: retrieving, adding, updating, and disabling billers and their services.<br>**Constraints:** Use GET, POST, PUT, and PATCH appropriately. Use the existing service methods and DTOs, apply @Valid, and return suitable HTTP status codes. Do not put business logic inside the controller.<br>**Testing:** Verify that all endpoints work correctly and that the project builds successfully.<br>**Output:** Controller implementation and test results. |
+
+# Biller Integration – Implementation Prompt Log
+
+| Date | Author | Stage | Tool and model | Prompt | Summary of answer | Verdict (accepted, fixed, rejected) and why |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-17 | Yara | Implementation – Biller Integration (Step 1: Requirements Analysis & Architecture Design) | ChatGPT (GPT-6) | **Role:** Act as a Senior Java Backend Engineer and Software Architect with experience in payment systems and external service integrations. **Context:** I am working on PayLink, a Java Spring Boot bill-payment and digital wallet system. The official Student Brief defines different biller integration protocols and behaviors. **Task:** Analyze the existing PayLink project and the Student Brief, then design the Biller Integration module. Define the adapter architecture, common interfaces, request/response models, error handling, and communication contracts with Payment Processing. **Requirements:** Support the different biller behaviors, including ElectroCo REST/JSON, AquaCo SOAP-style XML, TopUpNet asynchronous callbacks, and NetCo batch CSV integration. Apply the Strategy Pattern where appropriate to isolate protocol-specific logic. **Constraints:** Follow the existing monolithic layered architecture. Do not introduce microservices, duplicate Payment Processing responsibilities, or modify unrelated modules. Do not invent biller contracts beyond the supplied specification. **Output:** Architecture design, module responsibilities, proposed classes, integration flow, and implementation considerations. | Analyzed the Biller Integration requirements and prepared the architectural direction for separating biller-specific communication from the Payment Processing workflow. Identified the need for independent adapters and protocol isolation. | **Accepted as the implementation basis:** The proposed architecture was used to guide the Biller Integration work. Individual protocol and biller requirements still require verification against the actual implementation. |
+| 2026-12-17 | Yara | Implementation – Biller Integration (Step 2: Adapter Foundation & Protocol Implementation) | ChatGPT (GPT-6) | **Role:** Act as a Senior Java Spring Boot Backend Developer. **Task:** Prepare the Biller Integration adapter layer for the existing PayLink project. Inspect the project structure and implement the common adapter contract and biller-specific adapter implementations. **Requirements:** Support the required request and response mapping for the different biller protocols. Keep REST/JSON and SOAP-style XML communication details inside their respective adapters. Ensure Payment Processing communicates through stable interfaces rather than depending on individual biller implementations. **Constraints:** Respect the existing package structure, naming conventions, DTOs, and layered architecture. Use BigDecimal for monetary values. Do not duplicate payment orchestration, wallet operations, fee calculation, or payment-state management. Do not modify unrelated modules. **Testing:** Include tests for request mapping, response mapping, successful responses, and biller error handling. **Output:** Adapter classes, interfaces, integration contracts, and relevant test results. | Prepared the adapter implementation foundation and protocol-specific integration components for the Biller Integration work. The output was organized as part of the project implementation package. | **Accepted with verification required:** The generated implementation was used as part of the Biller Integration package. Compatibility with the final team repository and all external biller contracts must be checked during integration. |
+| 2026-12-17 | Yara | Implementation – Biller Integration (Step 3: Mock Billers & Integration Endpoints) | ChatGPT (GPT-6) | **Role:** Act as a Senior Java Backend Developer specializing in API integration and testing. **Task:** Prepare the mock biller integration components needed to exercise PayLink's Biller Integration module. **Requirements:** Provide mock behavior for the biller interactions described in the Student Brief, including synchronous REST/JSON communication, SOAP-style XML requests and responses, and asynchronous TopUpNet callback behavior. Account for the NetCo batch CSV workflow where supported by the implementation. Include realistic success and failure responses and preserve each biller's different contract and response behavior. **Constraints:** Keep mock biller behavior separate from the adapter and payment orchestration layers. Do not claim real external biller connectivity. Do not invent unsupported API fields or response codes. **Testing:** Verify the interaction between adapters and mock endpoints, including request formats, response mapping, and error scenarios. **Output:** Mock integration components, endpoint examples, and relevant test results. | Prepared mock biller integration components and supporting API integration work for exercising the Biller Integration module. The implementation package was organized to support testing without depending on live external billers. | **Accepted with verification required:** Mock integration work was included in the prepared package. Actual coverage of every biller protocol and the NetCo batch workflow must be confirmed against the final source code. |
+| 2026-12-17 | Yara | Implementation – Biller Integration (Step 4: Timeout, Retry & Callback Handling) | ChatGPT (GPT-6) | **Role:** Act as a Senior Java Backend Engineer specializing in reliable financial integrations. **Task:** Prepare the Biller Integration handling for timeouts, delayed biller responses, retries, asynchronous callbacks, and duplicate callback delivery. **Business Rules:** Follow the Student Brief: a live biller timeout of 10 seconds results in an `Unknown` payment outcome; Unknown payments are re-queried up to three times according to the specified retry schedule of 1, 5, and 15 minutes. TopUpNet may return an initial accepted response and later send a callback containing the final outcome. Duplicate success callbacks must not cause duplicate payment completion. **Constraints:** Coordinate with the Payment Processing state machine and preserve its responsibility for payment-state transitions and wallet operations. Never treat an Unknown result as a confirmed failure, and never release held funds solely because of a timeout. **Testing:** Cover timeout handling, delayed responses, retry behavior, callback success/failure, duplicate callbacks, and error scenarios. **Output:** Relevant implementation components, integration behavior, and test results. | Prepared the timeout, retry, and callback-handling work as part of the Biller Integration implementation package, with emphasis on safe handling of uncertain biller outcomes and duplicate callbacks. | **Accepted with verification required:** The design and implementation work was included in the package. Final behavior must be checked against the Student Brief and the Payment Processing integration, particularly retry scheduling and duplicate callback handling. |
+| 2026-12-17 | Yara | Testing, Documentation & Packaging – Biller Integration (Step 5: Final Review and ZIP Preparation) | ChatGPT (GPT-6) | **Role:** Act as a Senior Java Backend Engineer and QA Engineer. **Task:** Review the Biller Integration work prepared for PayLink and organize it into a project package suitable for team integration. Inspect the implementation structure, adapter components, mock billers, protocol handling, timeout/retry behavior, callbacks, tests, and documentation. **Testing:** Review the available unit and integration tests and report only actual test results. Identify missing coverage, incomplete biller integrations, compatibility issues, and remaining limitations. Do not invent passing test results or coverage percentages. **Documentation:** Organize the relevant module documentation and implementation notes. **Packaging:** Prepare a ZIP copy of the project containing the Biller Integration work and related project files so it can be used in the team integration process. **Constraints:** Preserve the existing project structure and unrelated modules. Clearly distinguish completed work from features requiring further verification. **Output:** Prepared ZIP package, documentation, test information, and known limitations. | ChatGPT assisted in preparing the Biller Integration project ZIP package. The package was subsequently used as the basis for the team integration process, which was carried out using Antigravity (Gemini). | **Accepted with integration verification required:** The ZIP package was prepared and used in the team integration process. The final merged implementation should be reviewed and tested in the shared repository before claiming complete integration or full test success. |
+
+# PayLink – Fraud Checks Module Prompt Log
+
+**Date:** 2026-12-10  
+**Author:** Yara
+**AI Tool:** ChatGPT – GPT-6
+
+---
+
+## Prompt 1 – Fraud Checks Architecture and Design
+
+**Role:** Act as a Senior Java Backend Engineer and Software Architect with experience in financial systems and fraud prevention.
+
+**Context:** I am developing the Fraud Checks module for PayLink, a Java Spring Boot bill-payment and digital wallet system. The implementation must follow the official PayLink Student Brief. Fraud Checks is responsible for validating payment requests before they proceed through the payment process.
+
+**Task:** Design the Fraud Checks module using the Chain of Responsibility design pattern. Create a modular structure containing separate handlers for:
+- Blocked Account Validation.
+- Single Payment Amount Validation.
+- Daily Payment Limit Validation.
+- Velocity Limit Validation.
+
+Define the required provider interfaces to allow communication with other modules without creating direct dependencies on their implementations.
+
+**Business Rules:**
+- Minimum single payment: 5 EGP.
+- Maximum single payment: 10,000 EGP.
+- Basic account daily limit: 5,000 EGP.
+- Verified account daily limit: 30,000 EGP.
+- More than 5 payments within 60 seconds results in a temporary 10-minute account block.
+
+**Constraints:**
+1. Follow the official Student Brief.
+2. Use the Chain of Responsibility pattern.
+3. Keep each validation rule in a separate handler.
+4. Use provider interfaces for external account and payment data.
+5. Use BigDecimal for monetary values.
+6. Do not implement unrelated modules.
+7. Avoid unnecessary dependencies between Fraud Checks and other modules.
+
+**Output Format:** Provide the package structure, handler interfaces, provider interfaces, request and result DTOs, and a brief explanation of the execution flow.
+
+---
+
+## Prompt 2 – Fraud Checks Handlers Implementation
+
+**Role:** Act as a Senior Java Spring Boot Developer specializing in financial transaction validation.
+
+**Context:** The Fraud Checks architecture and provider interfaces have been defined. Implement the handlers according to the agreed Chain of Responsibility structure.
+
+**Task:** Implement the following handlers:
+1. `BlockedAccountHandler`
+2. `AmountLimitHandler`
+3. `DailyLimitHandler`
+4. `VelocityLimitHandler`
+
+Each handler must validate its assigned rule and pass the request to the next handler only when validation succeeds.
+
+**Business Rules:**
+- Reject blocked accounts.
+- Reject payment amounts below 5 EGP or above 10,000 EGP.
+- Reject payments that exceed the account's daily limit.
+- Reject and temporarily block an account when its payment frequency exceeds 5 payments within 60 seconds.
+
+**Constraints:**
+1. Follow the existing provider interfaces and DTOs.
+2. Use BigDecimal for all monetary comparisons.
+3. Do not duplicate validation logic.
+4. Do not bypass the handler chain.
+5. Keep provider responsibilities separate from handler responsibilities.
+6. Do not modify unrelated modules.
+7. Do not invent additional business rules.
+
+**Output Format:** Provide the complete implementation of each handler, explain its validation logic, and identify any configuration or integration dependencies that still need to be addressed.
+
+---
+
+## Prompt 3 – Fraud Checks Unit Testing
+
+**Role:** Act as a Senior QA Automation Engineer and Java Developer experienced in JUnit 5 testing.
+
+**Context:** The Fraud Checks handlers have been implemented. I need to verify each handler independently before proceeding to full module validation.
+
+**Task:** Create unit tests for:
+- `AmountLimitHandler`
+- `BlockedAccountHandler`
+- `DailyLimitHandler`
+- `VelocityLimitHandler`
+
+Cover successful validation, rejected requests, and the behavior of the Chain of Responsibility.
+
+**Testing Requirements:**
+- Verify minimum and maximum payment limits.
+- Verify blocked and unblocked accounts.
+- Verify Basic and Verified daily limits.
+- Verify payment frequency and temporary blocking.
+- Verify that rejected requests stop the handler chain.
+
+**Constraints:**
+1. Use JUnit 5.
+2. Follow the actual class constructors and provider interfaces.
+3. Do not modify production code just to make tests pass.
+4. Avoid unnecessary mocking dependencies.
+5. Use meaningful test names and clear assertions.
+6. Do not claim tests passed without actual execution results.
+
+**Output Format:** Provide complete test classes, explain the scenarios covered, and provide the Maven commands required to execute each test class.
+
+---
+
+## Prompt 4 – Testing Failure Investigation and Correction
+
+**Role:** Act as a Senior Java Test Engineer specializing in debugging JUnit and Mockito issues.
+
+**Context:** During execution of `BlockedAccountHandlerTest`, the tests encountered errors related to Mockito's inline mock maker and Byte Buddy Agent initialization in the Java 25 environment.
+
+**Task:** Investigate the root cause of the test execution failure and provide a reliable solution that allows the blocked-account handler to be tested without introducing unnecessary dependencies or changing the production implementation.
+
+**Constraints:**
+1. Analyze the actual error messages before proposing a solution.
+2. Distinguish between test implementation errors and environment-related failures.
+3. Preserve the production handler implementation.
+4. Avoid unnecessary changes to the Maven configuration.
+5. Prefer a simple fake provider implementation if it provides sufficient test coverage.
+6. Ensure the revised tests still verify blocked accounts, unblocked accounts, and chain behavior.
+
+**Output Format:** Explain the root cause, provide the revised test implementation, and specify the command used to verify the correction.
+
+---
+
+## Prompt 5 – FraudCheckService Integration and Final Verification
+
+**Role:** Act as a Senior Java Backend Engineer and QA Lead responsible for validating a financial fraud prevention module.
+
+**Context:** The individual Fraud Checks handlers have been implemented and tested. The final step is to connect them through `FraudCheckService` and verify the complete validation chain.
+
+**Task:**
+1. Implement or review `FraudCheckService`.
+2. Connect the handlers in the following order:
+   - Blocked Account
+   - Amount Limit
+   - Daily Limit
+   - Velocity Limit
+3. Create service-level unit tests to verify the complete execution flow.
+4. Review the implementation against the Fraud Checks requirements in the Student Brief.
+5. Identify any remaining gaps that require integration with Accounts & Wallet or Payment Processing.
+
+**Constraints:**
+1. Use the existing handler and provider interfaces.
+2. Do not duplicate the validation logic inside the service.
+3. Preserve the correct execution order.
+4. Do not modify unrelated modules.
+5. Distinguish between verified functionality and functionality awaiting integration.
+6. Do not claim full system validation based only on unit tests.
+
+**Output Format:** Provide the service implementation or review, service-level test cases, Maven commands, actual test results, and a concise list of remaining integration and verification tasks.
