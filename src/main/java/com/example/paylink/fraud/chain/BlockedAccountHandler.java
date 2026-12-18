@@ -3,14 +3,20 @@ package com.example.paylink.fraud.chain;
 import com.example.paylink.fraud.dto.FraudCheckRequest;
 import com.example.paylink.fraud.dto.FraudCheckResult;
 import com.example.paylink.fraud.provider.AccountStatusProvider;
+import com.example.paylink.fraud.validation.FraudValidation;
+import java.util.Objects;
 
+/**
+ * Fraud handler verifying that the requesting account is not blocked.
+ */
 public class BlockedAccountHandler implements FraudCheckHandler {
 
     private final AccountStatusProvider accountStatusProvider;
     private FraudCheckHandler next;
 
     public BlockedAccountHandler(AccountStatusProvider accountStatusProvider) {
-        this.accountStatusProvider = accountStatusProvider;
+        this.accountStatusProvider = Objects.requireNonNull(
+                accountStatusProvider, "AccountStatusProvider must not be null");
     }
 
     @Override
@@ -20,8 +26,14 @@ public class BlockedAccountHandler implements FraudCheckHandler {
 
     @Override
     public FraudCheckResult check(FraudCheckRequest request) {
+        FraudValidation.validateRequest(request);
+        String accountId = request.accountId().trim();
 
-        if (accountStatusProvider.isBlocked(request.accountId())) {
+        boolean blocked = FraudValidation.callProvider(
+                () -> accountStatusProvider.isBlocked(accountId),
+                "account block status lookup");
+
+        if (blocked) {
             return new FraudCheckResult(false, "Account is blocked");
         }
 
