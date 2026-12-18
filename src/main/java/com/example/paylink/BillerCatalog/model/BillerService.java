@@ -7,7 +7,7 @@ import java.util.UUID;
 import java.math.BigDecimal;
 
 @Entity
-@Table(name = "BILLER_SERVICES", schema = "dbo")
+@Table(name = "BILLER_SERVICES")
 public class BillerService {
 
     @Id

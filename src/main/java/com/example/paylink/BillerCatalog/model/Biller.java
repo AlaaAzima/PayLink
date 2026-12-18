@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Entity
-@Table(name = "BILLERS", schema = "dbo")
+@Table(name = "BILLERS")
 public class Biller {
     @Id
     private String billerId;
