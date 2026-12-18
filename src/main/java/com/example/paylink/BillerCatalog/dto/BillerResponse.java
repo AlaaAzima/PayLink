@@ -4,7 +4,7 @@ public record BillerResponse(
         String billerId,
         String name,
         String integrationProtocol,
-        Boolean enabled
+        boolean enabled
 ){
 
 };

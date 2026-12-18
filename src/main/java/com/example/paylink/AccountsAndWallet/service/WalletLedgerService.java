@@ -31,6 +31,8 @@ public interface WalletLedgerService {
 
     List<LedgerEntryResponse> getCustomerTransactionHistory(String customerId);
 
+    List<LedgerEntryResponse> getEntriesByPaymentReference(String paymentReference);
+
     LedgerEntryResponse recordEntry(RecordLedgerEntryRequest request);
 
     LedgerEntryResponse creditTopUp(
