@@ -19,9 +19,7 @@ import java.util.Objects;
 public class VelocityLimitHandler implements FraudCheckHandler {
 
     private final VelocityPaymentProvider velocityPaymentProvider;
-    private final int maxAttempts;
-    private final Duration timeWindow;
-    private final Duration blockDuration;
+    private final FraudProperties fraudProperties;
     private FraudCheckHandler next;
 
     public VelocityLimitHandler(
@@ -29,21 +27,20 @@ public class VelocityLimitHandler implements FraudCheckHandler {
             FraudProperties fraudProperties) {
         this.velocityPaymentProvider = Objects.requireNonNull(
                 velocityPaymentProvider, "VelocityPaymentProvider must not be null");
-        Objects.requireNonNull(fraudProperties, "FraudProperties must not be null");
+        this.fraudProperties = Objects.requireNonNull(fraudProperties, "FraudProperties must not be null");
         FraudProperties.Velocity velocity = Objects.requireNonNull(
                 fraudProperties.getVelocity(), "Velocity configuration must not be null");
         if (velocity.getMaxAttempts() < 1) {
             throw new IllegalArgumentException("Velocity maxAttempts must be at least 1");
         }
-        this.maxAttempts = velocity.getMaxAttempts();
-        this.timeWindow = Objects.requireNonNull(
+        Duration timeWindow = Objects.requireNonNull(
                 velocity.getTimeWindow(), "Velocity timeWindow must not be null");
-        this.blockDuration = Objects.requireNonNull(
+        Duration blockDuration = Objects.requireNonNull(
                 velocity.getBlockDuration(), "Velocity blockDuration must not be null");
-        if (this.timeWindow.isNegative()
-                || this.timeWindow.isZero()
-                || this.blockDuration.isNegative()
-                || this.blockDuration.isZero()) {
+        if (timeWindow.isNegative()
+                || timeWindow.isZero()
+                || blockDuration.isNegative()
+                || blockDuration.isZero()) {
             throw new IllegalArgumentException(
                     "Velocity timeWindow and blockDuration must be positive");
         }
@@ -58,6 +55,10 @@ public class VelocityLimitHandler implements FraudCheckHandler {
     public FraudCheckResult check(FraudCheckRequest request) {
         FraudValidation.validateRequest(request);
         String accountId = request.accountId().trim();
+        FraudProperties.Velocity velocity = fraudProperties.getVelocity();
+        int maxAttempts = velocity.getMaxAttempts();
+        Duration timeWindow = velocity.getTimeWindow();
+        Duration blockDuration = velocity.getBlockDuration();
 
         boolean temporarilyBlocked = FraudValidation.callProvider(
                 () -> velocityPaymentProvider.isTemporarilyBlocked(accountId),

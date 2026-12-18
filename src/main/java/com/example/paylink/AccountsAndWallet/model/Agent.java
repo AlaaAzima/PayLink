@@ -40,6 +40,9 @@ public class Agent implements Persistable<String> {
     @Column(name = "blocked_until")
     private Instant blockedUntil;
 
+    @Column(name = "block_reason", length = 255)
+    private String blockReason;
+
     @Column(name = "merchant_tier", nullable = false, length = 50)
     private String merchantTier;
 
@@ -139,8 +142,15 @@ public class Agent implements Persistable<String> {
         this.blockedUntil = blockedUntil;
     }
 
+    public void block(String reason, Instant blockedUntil) {
+        this.accountStatus = AccountStatus.BLOCKED;
+        this.blockReason = requireNonBlank(reason, "Block reason must not be blank");
+        this.blockedUntil = blockedUntil;
+    }
+
     public void unblock() {
         this.accountStatus = AccountStatus.ACTIVE;
+        this.blockReason = null;
         this.blockedUntil = null;
     }
 
@@ -158,6 +168,10 @@ public class Agent implements Persistable<String> {
 
     public Instant getBlockedUntil() {
         return blockedUntil;
+    }
+
+    public String getBlockReason() {
+        return blockReason;
     }
 
     public String getMerchantTier() {

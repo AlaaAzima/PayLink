@@ -1,3 +1,4 @@
+
 services:
   db:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -6,7 +7,7 @@ services:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: "StrongPassword123!"
     ports:
-      - "1433:1433"
+      - "14333:1433"
     healthcheck:
       test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'StrongPassword123!' -C -Q 'SELECT 1' || exit 1"]
       interval: 10s
@@ -14,15 +15,60 @@ services:
       retries: 10
       start_period: 15s
 
+  electroco-mock:
+    build: ./mock-billers
+    image: paylink-electroco-mock:local
+    container_name: paylink-electroco-mock
+    environment:
+      BILLER_TYPE: ELECTROCO
+      PORT: 8091
+    ports:
+      - "8091:8091"
+
+  aquaco-mock:
+    build: ./mock-billers
+    image: paylink-aquaco-mock:local
+    container_name: paylink-aquaco-mock
+    environment:
+      BILLER_TYPE: AQUACO
+      PORT: 8092
+      DELAY_MS: 3000
+    ports:
+      - "8092:8092"
+
+  topupnet-mock:
+    build: ./mock-billers
+    image: paylink-topupnet-mock:local
+    container_name: paylink-topupnet-mock
+    environment:
+      BILLER_TYPE: TOPUPNET
+      PORT: 8093
+      CALLBACK_DELAY_MS: 120000
+    ports:
+      - "8093:8093"
+
   app:
     build: .
     container_name: paylink-backend
     ports:
       - "8080:8080"
     environment:
+      SPRING_PROFILES_ACTIVE: mock-billers
       SPRING_DATASOURCE_URL: "jdbc:sqlserver://db:1433;databaseName=master;encrypt=true;trustServerCertificate=true"
       SPRING_DATASOURCE_USERNAME: "sa"
       SPRING_DATASOURCE_PASSWORD: "StrongPassword123!"
+      SPRING_FLYWAY_BASELINE_ON_MIGRATE: "true"
+      SPRING_FLYWAY_BASELINE_VERSION: "0"
+      ELECTROCO_BASE_URL: "http://electroco-mock:8091"
+      AQUACO_BASE_URL: "http://aquaco-mock:8092"
+      TOPUPNET_BASE_URL: "http://topupnet-mock:8093"
+      PAYLINK_CALLBACK_BASE_URL: "http://app:8080"
     depends_on:
       db:
         condition: service_healthy
+      electroco-mock:
+        condition: service_started
+      aquaco-mock:
+        condition: service_started
+      topupnet-mock:
+        condition: service_started

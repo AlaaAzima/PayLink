@@ -9,7 +9,9 @@ import com.example.paylink.AccountsAndWallet.exception.DuplicateAccountException
 import com.example.paylink.AccountsAndWallet.model.Agent;
 import com.example.paylink.AccountsAndWallet.model.Wallet;
 import com.example.paylink.AccountsAndWallet.repository.AgentRepository;
+import com.example.paylink.audit.service.AuditLogService;
 import java.time.Instant;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,12 +24,22 @@ public class AgentAccountServiceImpl implements AgentAccountService {
 
     private final AgentRepository agentRepository;
     private final AccountLimitsProperties properties;
+    private final AuditLogService auditLogService;
 
     public AgentAccountServiceImpl(
             AgentRepository agentRepository,
             AccountLimitsProperties properties) {
+        this(agentRepository, properties, null);
+    }
+
+    @Autowired
+    public AgentAccountServiceImpl(
+            AgentRepository agentRepository,
+            AccountLimitsProperties properties,
+            AuditLogService auditLogService) {
         this.agentRepository = agentRepository;
         this.properties = properties;
+        this.auditLogService = auditLogService;
     }
 
     @Override
@@ -71,6 +83,42 @@ public class AgentAccountServiceImpl implements AgentAccountService {
                 .orElseThrow(() -> new AccountNotFoundException(
                         "Agent not found with terminal ID: " + normalizedTerminalId));
         return mapToResponse(agent);
+    }
+
+    @Override
+    @Transactional
+    public AgentResponse blockAgent(
+            String agentId, String reason, Instant blockedUntil, String actorId) {
+        Agent agent = findAgentOrThrow(agentId);
+        String prevStatus = agent.getAccountStatus().name();
+        agent.block(reason, blockedUntil);
+        Agent saved = agentRepository.save(agent);
+        if (auditLogService != null) {
+            String actor = (actorId == null || actorId.isBlank()) ? "SUPPORT" : actorId.trim();
+            auditLogService.record(
+                    actor, "SUPPORT", "ACCOUNT_BLOCKED",
+                    "AGENT", agent.getAgentId(), null, prevStatus, "BLOCKED", reason);
+        }
+        return mapToResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public AgentResponse unblockAgent(String agentId, String reason, String actorId) {
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Unblock reason must not be blank");
+        }
+        Agent agent = findAgentOrThrow(agentId);
+        String prevStatus = agent.getAccountStatus().name();
+        agent.unblock();
+        Agent saved = agentRepository.save(agent);
+        if (auditLogService != null) {
+            String actor = (actorId == null || actorId.isBlank()) ? "SUPPORT" : actorId.trim();
+            auditLogService.record(
+                    actor, "SUPPORT", "ACCOUNT_UNBLOCKED",
+                    "AGENT", agent.getAgentId(), null, prevStatus, "ACTIVE", reason);
+        }
+        return mapToResponse(saved);
     }
 
     @Override

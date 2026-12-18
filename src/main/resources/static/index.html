@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PayLink - Bill Payment &amp; Wallet Console</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #0b1220;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-dark: #0284c7;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.25rem; color: var(--primary); }
+    header .sub { font-size: 0.85rem; color: var(--muted); }
+    .links a {
+      color: var(--primary);
+      text-decoration: none;
+      margin-left: 14px;
+      font-size: 0.85rem;
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 6px;
+    }
+    .links a:hover { border-color: var(--primary); }
+    nav.tabs {
+      display: flex;
+      gap: 8px;
+      padding: 12px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    nav.tabs button {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    nav.tabs button.active {
+      background: var(--primary-dark);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    main { max-width: 1260px; margin: 20px auto; padding: 0 20px 40px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1.02rem;
+      color: var(--primary);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 8px;
+      margin-bottom: 3px;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .row > * { flex: 1; min-width: 120px; }
+    button.btn {
+      background: var(--primary-dark);
+      color: #fff;
+      border: none;
+      padding: 9px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.86rem;
+      margin-top: 10px;
+    }
+    button.btn:hover { background: var(--primary); color: #0f172a; }
+    button.btn.secondary { background: #334155; color: var(--text); }
+    button.btn.secondary:hover { background: #475569; }
+    button.btn.danger { background: #b91c1c; }
+    button.btn.danger:hover { background: var(--err); color: #fff; }
+    button.btn.ok { background: #15803d; }
+    button.btn.ok:hover { background: var(--ok); color: #0f172a; }
+    pre.out {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 0.78rem;
+      overflow: auto;
+      max-height: 290px;
+      margin-top: 10px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: #334155;
+    }
+    .pill.ok { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+    .pill.err { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .pill.warn { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .session-bar {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      align-items: center;
+      font-size: 0.85rem;
+    }
+    .session-bar span strong { color: var(--primary); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 8px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 0.85rem; }
+    .checkbox-row input { width: auto; }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>PayLink Test Console</h1>
+    <div class="sub">Digital Wallet &amp; Utility Bill Payment Backend (Student Brief Flows)</div>
+  </div>
+  <div class="links">
+    <a href="/swagger-ui/index.html" target="_blank">Swagger UI</a>
+    <a href="/v3/api-docs" target="_blank">OpenAPI JSON</a>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="active" onclick="showTab('accounts', this)">1. Accounts &amp; Wallets</button>
+  <button onclick="showTab('payments', this)">2. Inquiry &amp; Pay Bill</button>
+  <button onclick="showTab('callbacks', this)">3. Async Callbacks &amp; Retries</button>
+  <button onclick="showTab('support', this)">4. Support</button>
+  <button onclick="showTab('admin', this)">5. Admin &amp; Audit</button>
+  <button onclick="showTab('reconciliation', this)">6. Reconciliation (FR-26)</button>
+</nav>
+
+<main>
+  <div class="session-bar">
+    <span>Active Customer ID: <strong id="ctxCustomerId">-</strong></span>
+    <span>Active Agent ID: <strong id="ctxAgentId">-</strong></span>
+    <span>Last Payment Ref: <strong id="ctxPaymentRef">-</strong></span>
+    <span>Last Payment ID: <strong id="ctxPaymentId">-</strong></span>
+  </div>
+
+  <!-- TAB 1: ACCOUNTS & WALLETS -->
+  <section id="tab-accounts" class="tab-panel active">
+    <div class="grid">
+      <div class="card">
+        <h2>Customer Registration &amp; Verification (FR-1, FR-2)</h2>
+        <label>Customer Identifier (Phone / Email)</label>
+        <input id="custIdentifier" placeholder="e.g. 01012345678" />
+        <div class="row">
+          <button class="btn" onclick="registerCustomer()">Register Customer (BASIC)</button>
+          <button class="btn secondary" onclick="lookupCustomerByIdentifier()">Lookup by Identifier</button>
+        </div>
+        <label>Customer ID</label>
+        <input id="custIdInput" placeholder="UUID" />
+        <div class="row">
+          <button class="btn secondary" onclick="getCustomerById()">Get Customer</button>
+          <button class="btn ok" onclick="upgradeCustomer()">Upgrade to VERIFIED</button>
+        </div>
+        <pre id="outCustomer" class="out">Ready.</pre>
+      </div>
+
+      <div class="card">
+        <h2>Wallet Balance, Top-Up &amp; Ledger (FR-3, FR-4, FR-5)</h2>
+        <label>Target Customer ID</label>
+        <input id="walletCustId" placeholder="Filled automatically on register/lookup" />
+        <div class="row">
+          <div>
+            <label>Amount (EGP)</label>
+            <input id="topUpAmount" type="number" step="0.01" value="500.00" />
+          </div>
+          <div>
+            <label>Idempotency Key</label>
+            <input id="topUpIdem" placeholder="auto-generated if empty" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Card Token (use DECLINE to simulate decline)</label>
+            <input id="cardToken" value="tok_visa_4242" />
+          </div>
+          <div>
+            <label>Agent ID (for Agent Cash Deposit)</label>
+            <input id="topUpAgentId" placeholder="Agent UUID" />
+          </div>
+        </div>
+        <div class="checkbox-row">
+          <input type="checkbox" id="simulateDecline" />
+          <label for="simulateDecline" style="margin:0;">Simulate Card Decline</label>
+        </div>
+        <div class="row">
+          <button class="btn ok" onclick="topUpCard()">Top Up (Simulated Card)</button>
+          <button class="btn" onclick="topUpAgentCash()">Top Up (Agent Cash)</button>
+        </div>
+        <div class="row">
+          <button class="btn secondary" onclick="getCustomerBalance()">Refresh Balance</button>
+          <button class="btn secondary" onclick="getCustomerLedger()">View Ledger History</button>
+        </div>
+        <pre id="outWallet" class="out">Ready.</pre>
+      </div>
+
+      <div class="card">
+        <h2>Agent Registration &amp; Wallet (FR-17)</h2>
+        <label>Terminal ID</label>
+        <input id="agentTerminalId" placeholder="e.g. TERM-CAIRO-01" />
+        <label>Merchant Tier</label>
+        <input id="agentTier" value="STANDARD" />
+        <div class="row">
+          <button class="btn" onclick="registerAgent()">Register Agent</button>
+          <button class="btn secondary" onclick="lookupAgentByTerminal()">Lookup by Terminal</button>
+        </div>
+        <label>Agent ID</label>
+        <input id="agentIdInput" placeholder="Agent UUID" />
+        <div class="row">
+          <button class="btn secondary" onclick="getAgentBalance()">Agent Wallet Balance</button>
+          <button class="btn secondary" onclick="getAgentLedger()">Agent Ledger History</button>
+        </div>
+        <pre id="outAgent" class="out">Ready.</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: INQUIRY & PAY BILL -->
+  <section id="tab-payments" class="tab-panel">
+    <div class="grid">
+      <div class="card">
+        <h2>1. Active Biller Catalog (FR-7)</h2>
+        <button class="btn" onclick="loadActiveBillers()">Load Active Billers &amp; Services</button>
+        <div id="catalogList" style="margin-top:10px; font-size:0.85rem;"></div>
+        <pre id="outCatalog" class="out">Click "Load Active Billers &amp; Services".</pre>
+      </div>
+
+      <div class="card">
+        <h2>2. Bill Inquiry &amp; Payment (FR-8, FR-9, FR-10, FR-17)</h2>
+        <label>Customer ID</label>
+        <input id="payCustId" placeholder="Customer UUID" />
+        <label>Optional Agent ID (Agent-assisted terminal payment)</label>
+        <input id="payAgentId" placeholder="Leave empty for direct customer wallet payment" />
+        <div class="row">
+          <div>
+            <label>Biller</label>
+            <select id="payBillerSelect" onchange="onBillerChanged()"></select>
+          </div>
+          <div>
+            <label>Service</label>
+            <select id="payServiceSelect" onchange="onServiceChanged()"></select>
+          </div>
+        </div>
+        <label id="payInputLabel">Required Input Field (e.g. meterNumber / accountNumber / phoneNumber)</label>
+        <div class="row">
+          <input id="payInputKey" value="meterNumber" placeholder="Field key" />
+          <input id="payInputVal" value="MTR-1001" placeholder="Field value" />
+        </div>
+        <div class="row">
+          <div>
+            <label>Principal Amount (EGP)</label>
+            <input id="payAmount" type="number" step="0.01" value="350.00" />
+          </div>
+          <div>
+            <label>Idempotency Key</label>
+            <input id="payIdemKey" placeholder="Auto-generated if blank" />
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn secondary" onclick="inquireBill()">Bill Inquiry (FR-8)</button>
+          <button class="btn ok" onclick="submitPayment(false)">Pay Bill (FR-9)</button>
+          <button class="btn" onclick="submitPayment(true)">Replay Last Idempotency Key (FR-10)</button>
+        </div>
+        <pre id="outPay" class="out">Ready.</pre>
+      </div>
+
+      <div class="card">
+        <h2>3. Payment Transitions, Notifications &amp; Refund Request (FR-11, FR-22, FR-27)</h2>
+        <label>Payment ID</label>
+        <input id="inspectPaymentId" placeholder="Payment UUID" />
+        <div class="row">
+          <button class="btn secondary" onclick="getPaymentTransitions()">Transitions</button>
+          <button class="btn secondary" onclick="getPaymentNotifications()">Notifications</button>
+        </div>
+        <label>Request Refund Reason (Completed payments only - FR-27)</label>
+        <input id="refundReqReason" value="Customer requested duplicate/disputed charge refund" />
+        <button class="btn danger" onclick="requestRefund()">Request Refund</button>
+        <pre id="outPayInspect" class="out">Ready.</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: CALLBACKS & RETRIES -->
+  <section id="tab-callbacks" class="tab-panel">
+    <div class="grid">
+      <div class="card">
+        <h2>TopUpNet Asynchronous Callback (FR-14)</h2>
+        <label>Event ID (send same eventId or paymentReference twice to verify duplicate handling)</label>
+        <input id="cbEventId" placeholder="e.g. evt-topup-1" />
+        <label>Payment Reference</label>
+        <input id="cbPaymentRef" placeholder="Payment reference" />
+        <label>Status</label>
+        <select id="cbStatus">
+          <option value="SUCCESS">SUCCESS</option>
+          <option value="FAILED">FAILED</option>
+        </select>
+        <label>Reason</label>
+        <input id="cbReason" value="TopUpNet callback result" />
+        <div class="row">
+          <button class="btn ok" onclick="sendTopUpNetCallback()">Send TopUpNet Callback</button>
+        </div>
+        <pre id="outCallback" class="out">Ready.</pre>
+      </div>
+
+      <div class="card">
+        <h2>Retry UNKNOWN Payment (FR-13)</h2>
+        <label>Payment Reference (in UNKNOWN state)</label>
+        <input id="retryPaymentRef" placeholder="Payment reference" />
+        <button class="btn" onclick="retryUnknownPayment()">Trigger Status Re-Query</button>
+        <pre id="outRetry" class="out">Ready.</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: SUPPORT -->
+  <section id="tab-support" class="tab-panel">
+    <div class="grid">
+      <div class="card">
+        <h2>Search Payment by Reference (FR-20)</h2>
+        <label>Payment Reference</label>
+        <input id="supSearchRef" placeholder="Payment reference UUID" />
+        <button class="btn" onclick="supportSearchPayment()">Search Full History</button>
+        <pre id="outSupSearch" class="out">Ready.</pre>
+      </div>
+
+      <div class="card">
+        <h2>Block / Unblock Account (FR-21)</h2>
+        <label>Account Type</label>
+        <select id="supAccType">
+          <option value="customers">Customer</option>
+          <option value="agents">Agent</option>
+        </select>
+        <label>Account ID (Customer ID or Agent ID)</label>
+        <input id="supAccId" placeholder="UUID" />
+        <label>Reason (Mandatory)</label>
+        <input id="supBlockReason" value="Suspicious activity review" />
+        <label>Support Actor ID</label>
+        <input id="supActorId" value="support-1" />
+        <div class="row">
+          <button class="btn danger" onclick="supportBlock(true)">Block Account</button>
+          <button class="btn ok" onclick="supportBlock(false)">Unblock Account</button>
+        </div>
+        <pre id="outSupBlock" class="out">Ready.</pre>
+      </div>
+
+      <div class="card">
+        <h2>Refund Requests Queue (FR-27)</h2>
+        <div class="row">
+          <button class="btn secondary" onclick="loadRefundRequests()">Load All Refund Requests</button>
+        </div>
+        <label>Refund Request ID</label>
+        <input id="supRefundReqId" placeholder="Refund Request UUID" />
+        <label>Decision Reason</label>
+        <input id="supRefundReason" value="Verified biller dispute with customer" />
+        <div class="row">
+          <button class="btn ok" onclick="decideRefund(true)">Approve Refund</button>
+          <button class="btn danger" onclick="decideRefund(false)">Reject Refund</button>
+        </div>
+        <pre id="outSupRefunds" class="out">Ready.</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: ADMIN & AUDIT -->
+  <section id="tab-admin" class="tab-panel">
+    <div class="grid">
+      <div class="card">
+        <h2>Manage Billers &amp; Services (FR-6)</h2>
+        <button class="btn secondary" onclick="loadAllBillersAdmin()">List All Billers (Incl. Disabled)</button>
+        <label>New Biller Name &amp; Protocol</label>
+        <div class="row">
+          <input id="admBillerName" placeholder="e.g. NetCo" />
+          <select id="admBillerProto">
+            <option value="REST_JSON">REST_JSON</option>
+            <option value="SOAP_XML">SOAP_XML</option>
+            <option value="ASYNC_REST_JSON">ASYNC_REST_JSON</option>
+            <option value="BATCH_CSV">BATCH_CSV</option>
+          </select>
+        </div>
+        <button class="btn" onclick="addBillerAdmin()">Add Biller</button>
+        <label>Disable Biller ID</label>
+        <div class="row">
+          <input id="admDisableBillerId" placeholder="Biller ID" />
+          <button class="btn danger" onclick="disableBillerAdmin()">Disable Biller</button>
+        </div>
+        <pre id="outAdmBillers" class="out">Ready.</pre>
+      </div>
+
+      <div class="card">
+        <h2>Runtime Fee Rules &amp; Promotions (FR-16, FR-24)</h2>
+        <button class="btn secondary" onclick="loadFeeRules()">Load Current Fee Rules &amp; Promotion</button>
+        <div class="row">
+          <div>
+            <label>Category</label>
+            <select id="admFeeCat">
+              <option value="ELECTRICITY">ELECTRICITY</option>
+              <option value="WATER">WATER</option>
+              <option value="MOBILE_TOPUP">MOBILE_TOPUP</option>
+              <option value="INTERNET">INTERNET</option>
+            </select>
+          </div>
+          <div>
+            <label>Strategy Type</label>
+            <select id="admFeeType">
+              <option value="FIXED">FIXED</option>
+              <option value="PERCENTAGE">PERCENTAGE</option>
+              <option value="TIERED">TIERED</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div><label>Fixed</label><input id="admFixed" type="number" step="0.01" value="2.50" /></div>
+          <div><label>Rate</label><input id="admRate" type="number" step="0.001" value="0.015" /></div>
+          <div><label>Min Fee</label><input id="admMinFee" type="number" step="0.01" value="1.00" /></div>
+        </div>
+        <div class="row">
+          <div><label>Tier Threshold</label><input id="admTierThresh" type="number" step="0.01" value="200.00" /></div>
+          <div><label>Tier Above Fee</label><input id="admTierAmt" type="number" step="0.01" value="4.00" /></div>
+        </div>
+        <label>Reason</label>
+        <input id="admFeeReason" value="Updated via Admin console" />
+        <button class="btn" onclick="saveFeeRule()">Update Fee Rule</button>
+
+        <h3 style="margin:14px 0 6px;font-size:0.92rem;color:var(--primary);">Promotion (0 Fee Biller)</h3>
+        <div class="row">
+          <div><label>Biller ID</label><input id="admPromoBiller" value="ELECTROCO" /></div>
+          <div><label>Start Date</label><input id="admPromoStart" type="date" /></div>
+          <div><label>End Date</label><input id="admPromoEnd" type="date" /></div>
+        </div>
+        <div class="checkbox-row">
+          <input type="checkbox" id="admPromoActive" />
+          <label for="admPromoActive" style="margin:0;">Promotion Active</label>
+        </div>
+        <button class="btn ok" onclick="savePromotion()">Update Promotion</button>
+        <pre id="outAdmFees" class="out">Ready.</pre>
+      </div>
+
+      <div class="card">
+        <h2>Runtime Limits &amp; Daily Totals Report (FR-24, FR-28)</h2>
+        <button class="btn secondary" onclick="loadLimits()">Load Current Limits</button>
+        <div class="row">
+          <div><label>Min Single</label><input id="limMinSingle" type="number" step="0.01" /></div>
+          <div><label>Max Single</label><input id="limMaxSingle" type="number" step="0.01" /></div>
+        </div>
+        <div class="row">
+          <div><label>Basic Daily</label><input id="limBasicDaily" type="number" step="0.01" /></div>
+          <div><label>Verified Daily</label><input id="limVerifiedDaily" type="number" step="0.01" /></div>
+        </div>
+        <div class="row">
+          <div><label>Vel Max Attempts</label><input id="limVelMax" type="number" /></div>
+          <div><label>Vel Block (min)</label><input id="limVelBlock" type="number" /></div>
+          <div><label>Comm Rate</label><input id="limCommRate" type="number" step="0.01" /></div>
+        </div>
+        <button class="btn" onclick="saveLimits()">Update Limits (No Redeploy)</button>
+        <hr style="border-color:var(--border);margin:14px 0;">
+        <label>Daily Totals Report Date</label>
+        <div class="row">
+          <input id="repDate" type="date" />
+          <button class="btn ok" onclick="loadDailyReport()">Get Daily Totals (FR-28)</button>
+        </div>
+        <pre id="outAdmReports" class="out">Ready.</pre>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1;">
+        <h2>Immutable Audit Log (FR-25, NFR-5)</h2>
+        <div class="row">
+          <input id="audEntityType" placeholder="Entity Type (e.g. WALLET_LEDGER, FEE_RULE, CUSTOMER)" />
+          <input id="audEntityId" placeholder="Entity ID" />
+          <input id="audActorId" placeholder="Actor ID" />
+          <button class="btn" onclick="loadAuditLogs()">Load Audit Logs</button>
+        </div>
+        <pre id="outAudit" class="out">Click "Load Audit Logs" to inspect every money movement and admin/support action.</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 6: RECONCILIATION -->
+  <section id="tab-reconciliation" class="tab-panel">
+    <div class="grid">
+      <div class="card">
+        <h2>1. Upload Settlement CSV &amp; Run Reconciliation (FR-26)</h2>
+        <div class="row">
+          <div>
+            <label>Biller ID</label>
+            <select id="recBillerId">
+              <option value="ELECTROCO">ELECTROCO</option>
+              <option value="AQUACO">AQUACO</option>
+              <option value="TOPUPNET">TOPUPNET</option>
+            </select>
+          </div>
+          <div>
+            <label>Settlement Day</label>
+            <input id="recDay" type="date" />
+          </div>
+        </div>
+        <label>CSV Content (header: billerReference,amount,status,date)</label>
+        <textarea id="recCsv" rows="5">billerReference,amount,status,date
+ECO-V2-PAY-1,350.00,PAID,2026-12-18</textarea>
+        <div class="row">
+          <button class="btn secondary" onclick="uploadSettlementCsv()">Upload Settlement CSV</button>
+          <button class="btn ok" onclick="runReconciliation()">Run Reconciliation</button>
+        </div>
+        <pre id="outReconRun" class="out">Ready.</pre>
+      </div>
+
+      <div class="card">
+        <h2>2. Reports &amp; Flagged Discrepancies (Hard Case #7)</h2>
+        <div class="row">
+          <button class="btn secondary" onclick="loadReconReports()">List Reports</button>
+          <button class="btn secondary" onclick="loadDiscrepancies()">List Open Discrepancies</button>
+        </div>
+        <label>Discrepancy ID</label>
+        <input id="recDiscId" placeholder="Discrepancy UUID" />
+        <label>Support Review Notes</label>
+        <input id="recReviewNotes" value="Verified with biller settlement team" />
+        <button class="btn" onclick="reviewDiscrepancy()">Mark Discrepancy Reviewed</button>
+        <pre id="outReconList" class="out">Ready.</pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  const state = {
+    customerId: '',
+    agentId: '',
+    lastPaymentRef: '',
+    lastPaymentId: '',
+    lastIdemKey: '',
+    billers: [],
+    servicesByBiller: {}
+  };
+
+  function setCtx(key, val) {
+    state[key] = val || '';
+    document.getElementById('ctxCustomerId').textContent = state.customerId || '-';
+    document.getElementById('ctxAgentId').textContent = state.agentId || '-';
+    document.getElementById('ctxPaymentRef').textContent = state.lastPaymentRef || '-';
+    document.getElementById('ctxPaymentId').textContent = state.lastPaymentId || '-';
+  }
+
+  function showTab(name, btn) {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    btn.classList.add('active');
+  }
+
+  async function api(url, method = 'GET', body = null, headers = {}) {
+    const opts = { method, headers: { ...headers } };
+    if (body !== null) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(url, opts);
+    const text = await res.text();
+    let data = text;
+    try { data = text ? JSON.parse(text) : {}; } catch (_) {}
+    if (!res.ok) {
+      throw { status: res.status, data };
+    }
+    return data;
+  }
+
+  function print(elId, data) {
+    document.getElementById(elId).textContent =
+      typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+  }
+
+  function uuid() {
+    return (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now() + '-' + Math.random().toString(16).slice(2));
+  }
+
+  function setCustomerContext(c) {
+    setCtx('customerId', c.customerId);
+    document.getElementById('custIdInput').value = c.customerId;
+    document.getElementById('walletCustId').value = c.customerId;
+    document.getElementById('payCustId').value = c.customerId;
+    document.getElementById('supAccId').value = c.customerId;
+  }
+
+  function setAgentContext(a) {
+    setCtx('agentId', a.agentId);
+    document.getElementById('agentIdInput').value = a.agentId;
+    document.getElementById('topUpAgentId').value = a.agentId;
+  }
+
+  async function registerCustomer() {
+    try {
+      const identifier = document.getElementById('custIdentifier').value.trim();
+      const res = await api('/api/customers', 'POST', { identifier });
+      setCustomerContext(res);
+      print('outCustomer', res);
+    } catch (e) { print('outCustomer', e); }
+  }
+
+  async function lookupCustomerByIdentifier() {
+    try {
+      const id = encodeURIComponent(document.getElementById('custIdentifier').value.trim());
+      const res = await api('/api/customers/by-identifier?identifier=' + id);
+      setCustomerContext(res);
+      print('outCustomer', res);
+    } catch (e) { print('outCustomer', e); }
+  }
+
+  async function getCustomerById() {
+    try {
+      const id = document.getElementById('custIdInput').value.trim();
+      const res = await api('/api/customers/' + encodeURIComponent(id));
+      setCustomerContext(res);
+      print('outCustomer', res);
+    } catch (e) { print('outCustomer', e); }
+  }
+
+  async function upgradeCustomer() {
+    try {
+      const id = document.getElementById('custIdInput').value.trim();
+      const res = await api('/api/customers/' + encodeURIComponent(id) + '/verification-upgrade', 'POST');
+      setCustomerContext(res);
+      print('outCustomer', res);
+    } catch (e) { print('outCustomer', e); }
+  }
+
+  async function topUpCard() {
+    try {
+      const cid = document.getElementById('walletCustId').value.trim();
+      const idem = document.getElementById('topUpIdem').value.trim() || uuid();
+      const res = await api('/api/wallets/customer/' + encodeURIComponent(cid) + '/top-up/card', 'POST', {
+        amount: parseFloat(document.getElementById('topUpAmount').value),
+        currency: 'EGP',
+        idempotencyKey: idem,
+        cardToken: document.getElementById('cardToken').value.trim(),
+        cardLastFour: '4242',
+        simulateDecline: document.getElementById('simulateDecline').checked
+      }, { 'X-Customer-Id': cid });
+      print('outWallet', res);
+    } catch (e) { print('outWallet', e); }
+  }
+
+  async function topUpAgentCash() {
+    try {
+      const cid = document.getElementById('walletCustId').value.trim();
+      const aid = document.getElementById('topUpAgentId').value.trim();
+      const idem = document.getElementById('topUpIdem').value.trim() || uuid();
+      const res = await api('/api/wallets/customer/' + encodeURIComponent(cid) + '/top-up/agent-cash', 'POST', {
+        amount: parseFloat(document.getElementById('topUpAmount').value),
+        currency: 'EGP',
+        idempotencyKey: idem,
+        notes: 'Cash deposit via web console'
+      }, { 'X-Agent-Id': aid });
+      print('outWallet', res);
+    } catch (e) { print('outWallet', e); }
+  }
+
+  async function getCustomerBalance() {
+    try {
+      const cid = document.getElementById('walletCustId').value.trim();
+      const res = await api('/api/wallets/customer/' + encodeURIComponent(cid) + '/balance', 'GET', null, { 'X-Customer-Id': cid });
+      print('outWallet', res);
+    } catch (e) { print('outWallet', e); }
+  }
+
+  async function getCustomerLedger() {
+    try {
+      const cid = document.getElementById('walletCustId').value.trim();
+      const res = await api('/api/wallets/customer/' + encodeURIComponent(cid) + '/ledger', 'GET', null, { 'X-Customer-Id': cid });
+      print('outWallet', res);
+    } catch (e) { print('outWallet', e); }
+  }
+
+  async function registerAgent() {
+    try {
+      const res = await api('/api/agents', 'POST', {
+        terminalId: document.getElementById('agentTerminalId').value.trim(),
+        merchantTier: document.getElementById('agentTier').value.trim()
+      });
+      setAgentContext(res);
+      print('outAgent', res);
+    } catch (e) { print('outAgent', e); }
+  }
+
+  async function lookupAgentByTerminal() {
+    try {
+      const term = encodeURIComponent(document.getElementById('agentTerminalId').value.trim());
+      const res = await api('/api/agents/by-terminal/' + term);
+      setAgentContext(res);
+      print('outAgent', res);
+    } catch (e) { print('outAgent', e); }
+  }
+
+  async function getAgentBalance() {
+    try {
+      const aid = document.getElementById('agentIdInput').value.trim();
+      const res = await api('/api/wallets/agent/' + encodeURIComponent(aid) + '/balance', 'GET', null, { 'X-Agent-Id': aid });
+      print('outAgent', res);
+    } catch (e) { print('outAgent', e); }
+  }
+
+  async function getAgentLedger() {
+    try {
+      const aid = document.getElementById('agentIdInput').value.trim();
+      const agent = await api('/api/agents/' + encodeURIComponent(aid));
+      const res = await api('/api/wallets/' + encodeURIComponent(agent.walletId) + '/ledger', 'GET', null, { 'X-Agent-Id': aid });
+      print('outAgent', res);
+    } catch (e) { print('outAgent', e); }
+  }
+
+  async function loadActiveBillers() {
+    try {
+      const billers = await api('/api/billers');
+      state.billers = billers;
+      state.servicesByBiller = {};
+      const sel = document.getElementById('payBillerSelect');
+      sel.innerHTML = '';
+      for (const b of billers) {
+        const services = await api('/api/billers/' + encodeURIComponent(b.billerId) + '/services');
+        state.servicesByBiller[b.billerId] = services;
+        const opt = document.createElement('option');
+        opt.value = b.billerId;
+        opt.textContent = b.name + ' (' + b.integrationProtocol + ')';
+        sel.appendChild(opt);
+      }
+      onBillerChanged();
+      print('outCatalog', { billers, servicesByBiller: state.servicesByBiller });
+    } catch (e) { print('outCatalog', e); }
+  }
+
+  function onBillerChanged() {
+    const billerId = document.getElementById('payBillerSelect').value;
+    const services = state.servicesByBiller[billerId] || [];
+    const sSel = document.getElementById('payServiceSelect');
+    sSel.innerHTML = '';
+    for (const s of services) {
+      const opt = document.createElement('option');
+      opt.value = s.serviceId;
+      opt.textContent = s.name + (s.inquirySupported ? ' [Live Inquiry]' : ' [No Inquiry]');
+      sSel.appendChild(opt);
+    }
+    onServiceChanged();
+  }
+
+  function onServiceChanged() {
+    const billerId = document.getElementById('payBillerSelect').value;
+    const serviceId = document.getElementById('payServiceSelect').value;
+    const services = state.servicesByBiller[billerId] || [];
+    const svc = services.find(s => s.serviceId === serviceId);
+    if (svc) {
+      const field = (svc.requiredInputFields || 'meterNumber').split(',')[0].trim();
+      document.getElementById('payInputKey').value = field;
+      document.getElementById('payInputVal').value =
+        field === 'phoneNumber' ? '01012345678' : field === 'accountNumber' ? 'AQUA-1001' : 'MTR-1001';
+    }
+  }
+
+  function buildPaymentInputs() {
+    const key = document.getElementById('payInputKey').value.trim();
+    const val = document.getElementById('payInputVal').value.trim();
+    return key ? { [key]: val } : {};
+  }
+
+  async function inquireBill() {
+    try {
+      const res = await api('/api/payments/inquiry', 'POST', {
+        customerId: document.getElementById('payCustId').value.trim(),
+        billerId: document.getElementById('payBillerSelect').value,
+        billerServiceId: document.getElementById('payServiceSelect').value,
+        customerInputs: buildPaymentInputs()
+      });
+      if (res.principalAmount) {
+        document.getElementById('payAmount').value = res.principalAmount;
+      }
+      print('outPay', res);
+    } catch (e) { print('outPay', e); }
+  }
+
+  async function submitPayment(replayLast) {
+    try {
+      const idemKey = replayLast && state.lastIdemKey
+        ? state.lastIdemKey
+        : (document.getElementById('payIdemKey').value.trim() || uuid());
+      state.lastIdemKey = idemKey;
+      document.getElementById('payIdemKey').value = idemKey;
+
+      const agentId = document.getElementById('payAgentId').value.trim() || null;
+      const res = await api('/api/payments', 'POST', {
+        customerId: document.getElementById('payCustId').value.trim(),
+        agentId,
+        billerId: document.getElementById('payBillerSelect').value,
+        billerServiceId: document.getElementById('payServiceSelect').value,
+        principalAmount: parseFloat(document.getElementById('payAmount').value),
+        currency: 'EGP',
+        idempotencyKey: idemKey,
+        customerInputs: buildPaymentInputs()
+      });
+      setCtx('lastPaymentRef', res.reference);
+      setCtx('lastPaymentId', res.paymentId);
+      document.getElementById('inspectPaymentId').value = res.paymentId;
+      document.getElementById('cbPaymentRef').value = res.reference;
+      document.getElementById('retryPaymentRef').value = res.reference;
+      document.getElementById('supSearchRef').value = res.reference;
+      print('outPay', res);
+    } catch (e) { print('outPay', e); }
+  }
+
+  async function getPaymentTransitions() {
+    try {
+      const pid = document.getElementById('inspectPaymentId').value.trim();
+      const res = await api('/api/payments/' + encodeURIComponent(pid) + '/transitions');
+      print('outPayInspect', res);
+    } catch (e) { print('outPayInspect', e); }
+  }
+
+  async function getPaymentNotifications() {
+    try {
+      const pid = document.getElementById('inspectPaymentId').value.trim();
+      const res = await api('/api/notifications/payment/' + encodeURIComponent(pid));
+      print('outPayInspect', res);
+    } catch (e) { print('outPayInspect', e); }
+  }
+
+  async function requestRefund() {
+    try {
+      const pid = document.getElementById('inspectPaymentId').value.trim();
+      const cid = document.getElementById('payCustId').value.trim();
+      const reason = document.getElementById('refundReqReason').value.trim();
+      const res = await api('/api/payments/' + encodeURIComponent(pid) + '/refund-requests', 'POST', {
+        customerId: cid,
+        reason
+      });
+      document.getElementById('supRefundReqId').value = res.refundRequestId;
+      print('outPayInspect', res);
+    } catch (e) { print('outPayInspect', e); }
+  }
+
+  async function sendTopUpNetCallback() {
+    try {
+      const eventId = document.getElementById('cbEventId').value.trim() || uuid();
+      document.getElementById('cbEventId').value = eventId;
+      const res = await api('/api/biller-integration/callbacks/topupnet', 'POST', {
+        eventId,
+        paymentReference: document.getElementById('cbPaymentRef').value.trim(),
+        status: document.getElementById('cbStatus').value,
+        reason: document.getElementById('cbReason').value.trim()
+      });
+      print('outCallback', res);
+    } catch (e) { print('outCallback', e); }
+  }
+
+  async function retryUnknownPayment() {
+    try {
+      const ref = document.getElementById('retryPaymentRef').value.trim();
+      const res = await api('/api/payments/reference/' + encodeURIComponent(ref) + '/retry-unknown', 'POST');
+      print('outRetry', res);
+    } catch (e) { print('outRetry', e); }
+  }
+
+  async function supportSearchPayment() {
+    try {
+      const ref = document.getElementById('supSearchRef').value.trim();
+      const res = await api('/api/support/payments/reference/' + encodeURIComponent(ref));
+      print('outSupSearch', res);
+    } catch (e) { print('outSupSearch', e); }
+  }
+
+  async function supportBlock(block) {
+    try {
+      const type = document.getElementById('supAccType').value;
+      const id = document.getElementById('supAccId').value.trim();
+      const reason = document.getElementById('supBlockReason').value.trim();
+      const actorId = document.getElementById('supActorId').value.trim();
+      const action = block ? 'block' : 'unblock';
+      const body = block ? { reason, blockedUntil: null, actorId } : { reason, actorId };
+      const res = await api('/api/support/' + type + '/' + encodeURIComponent(id) + '/' + action, 'POST', body);
+      print('outSupBlock', res);
+    } catch (e) { print('outSupBlock', e); }
+  }
+
+  async function loadRefundRequests() {
+    try {
+      const res = await api('/api/support/refund-requests');
+      if (Array.isArray(res) && res.length > 0 && !document.getElementById('supRefundReqId').value) {
+        document.getElementById('supRefundReqId').value = res[0].refundRequestId;
+      }
+      print('outSupRefunds', res);
+    } catch (e) { print('outSupRefunds', e); }
+  }
+
+  async function decideRefund(approve) {
+    try {
+      const id = document.getElementById('supRefundReqId').value.trim();
+      const reason = document.getElementById('supRefundReason').value.trim();
+      const supportId = document.getElementById('supActorId').value.trim() || 'support-1';
+      const res = await api('/api/support/refund-requests/' + encodeURIComponent(id) + (approve ? '/approve' : '/reject'), 'POST', {
+        supportId,
+        reason
+      });
+      print('outSupRefunds', res);
+    } catch (e) { print('outSupRefunds', e); }
+  }
+
+  async function loadAllBillersAdmin() {
+    try {
+      const res = await api('/api/billers/all');
+      print('outAdmBillers', res);
+    } catch (e) { print('outAdmBillers', e); }
+  }
+
+  async function addBillerAdmin() {
+    try {
+      const res = await api('/api/billers', 'POST', {
+        name: document.getElementById('admBillerName').value.trim(),
+        integrationProtocol: document.getElementById('admBillerProto').value,
+        enabled: true
+      });
+      print('outAdmBillers', res);
+    } catch (e) { print('outAdmBillers', e); }
+  }
+
+  async function disableBillerAdmin() {
+    try {
+      const id = document.getElementById('admDisableBillerId').value.trim();
+      await api('/api/billers/' + encodeURIComponent(id) + '/disable', 'PATCH');
+      loadAllBillersAdmin();
+    } catch (e) { print('outAdmBillers', e); }
+  }
+
+  async function loadFeeRules() {
+    try {
+      const fees = await api('/api/admin/config/fees');
+      const promo = await api('/api/admin/config/promotion');
+      print('outAdmFees', { fees, promo });
+    } catch (e) { print('outAdmFees', e); }
+  }
+
+  async function saveFeeRule() {
+    try {
+      const cat = document.getElementById('admFeeCat').value;
+      const res = await api('/api/admin/config/fees/' + encodeURIComponent(cat), 'PUT', {
+        calculationType: document.getElementById('admFeeType').value,
+        fixedAmount: parseFloat(document.getElementById('admFixed').value),
+        percentageRate: parseFloat(document.getElementById('admRate').value),
+        minimumFee: parseFloat(document.getElementById('admMinFee').value),
+        tierThreshold: parseFloat(document.getElementById('admTierThresh').value),
+        tierAmount: parseFloat(document.getElementById('admTierAmt').value),
+        adminId: 'admin-ui',
+        reason: document.getElementById('admFeeReason').value.trim()
+      });
+      print('outAdmFees', res);
+    } catch (e) { print('outAdmFees', e); }
+  }
+
+  async function savePromotion() {
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      const start = document.getElementById('admPromoStart').value || today;
+      const end = document.getElementById('admPromoEnd').value || today;
+      const res = await api('/api/admin/config/promotion', 'PUT', {
+        billerId: document.getElementById('admPromoBiller').value.trim(),
+        startDate: start,
+        endDate: end,
+        active: document.getElementById('admPromoActive').checked,
+        adminId: 'admin-ui',
+        reason: 'Promotion update from Admin console'
+      });
+      print('outAdmFees', res);
+    } catch (e) { print('outAdmFees', e); }
+  }
+
+  async function loadLimits() {
+    try {
+      const res = await api('/api/admin/config/limits');
+      document.getElementById('limMinSingle').value = res.minSingleAmount;
+      document.getElementById('limMaxSingle').value = res.maxSingleAmount;
+      document.getElementById('limBasicDaily').value = res.basicDailyLimit;
+      document.getElementById('limVerifiedDaily').value = res.verifiedDailyLimit;
+      document.getElementById('limVelMax').value = res.velocityMaxAttempts;
+      document.getElementById('limVelBlock').value = res.velocityBlockMinutes;
+      document.getElementById('limCommRate').value = res.agentCommissionRate;
+      print('outAdmReports', res);
+    } catch (e) { print('outAdmReports', e); }
+  }
+
+  async function saveLimits() {
+    try {
+      const res = await api('/api/admin/config/limits', 'PUT', {
+        minSingleAmount: parseFloat(document.getElementById('limMinSingle').value),
+        maxSingleAmount: parseFloat(document.getElementById('limMaxSingle').value),
+        basicDailyLimit: parseFloat(document.getElementById('limBasicDaily').value),
+        verifiedDailyLimit: parseFloat(document.getElementById('limVerifiedDaily').value),
+        velocityMaxAttempts: parseInt(document.getElementById('limVelMax').value, 10),
+        velocityBlockMinutes: parseInt(document.getElementById('limVelBlock').value, 10),
+        agentCommissionRate: parseFloat(document.getElementById('limCommRate').value),
+        adminId: 'admin-ui',
+        reason: 'Limits updated via Admin console'
+      });
+      print('outAdmReports', res);
+    } catch (e) { print('outAdmReports', e); }
+  }
+
+  async function loadDailyReport() {
+    try {
+      const d = document.getElementById('repDate').value;
+      const url = '/api/admin/reports/daily-totals' + (d ? '?date=' + encodeURIComponent(d) : '');
+      const res = await api(url);
+      print('outAdmReports', res);
+    } catch (e) { print('outAdmReports', e); }
+  }
+
+  async function loadAuditLogs() {
+    try {
+      const params = new URLSearchParams();
+      const et = document.getElementById('audEntityType').value.trim();
+      const ei = document.getElementById('audEntityId').value.trim();
+      const ai = document.getElementById('audActorId').value.trim();
+      if (et) params.set('entityType', et);
+      if (ei) params.set('entityId', ei);
+      if (ai) params.set('actorId', ai);
+      const q = params.toString();
+      const res = await api('/api/audit-logs' + (q ? '?' + q : ''));
+      print('outAudit', res);
+    } catch (e) { print('outAudit', e); }
+  }
+
+  async function uploadSettlementCsv() {
+    try {
+      const billerId = document.getElementById('recBillerId').value;
+      const settlementDay = document.getElementById('recDay').value;
+      const csvContent = document.getElementById('recCsv').value;
+      const res = await api('/api/reconciliation/settlement-files', 'POST', {
+        billerId,
+        settlementDay,
+        fileName: billerId.toLowerCase() + '-' + settlementDay + '.csv',
+        csvContent
+      });
+      print('outReconRun', res);
+    } catch (e) { print('outReconRun', e); }
+  }
+
+  async function runReconciliation() {
+    try {
+      const billerId = encodeURIComponent(document.getElementById('recBillerId').value);
+      const day = encodeURIComponent(document.getElementById('recDay').value);
+      const res = await api('/api/reconciliation/run?billerId=' + billerId + '&day=' + day, 'POST');
+      if (res.discrepancies && res.discrepancies.length > 0) {
+        document.getElementById('recDiscId').value = res.discrepancies[0].discrepancyId;
+      }
+      print('outReconRun', res);
+    } catch (e) { print('outReconRun', e); }
+  }
+
+  async function loadReconReports() {
+    try {
+      const res = await api('/api/reconciliation/reports');
+      print('outReconList', res);
+    } catch (e) { print('outReconList', e); }
+  }
+
+  async function loadDiscrepancies() {
+    try {
+      const res = await api('/api/reconciliation/discrepancies?status=OPEN');
+      if (Array.isArray(res) && res.length > 0 && !document.getElementById('recDiscId').value) {
+        document.getElementById('recDiscId').value = res[0].discrepancyId;
+      }
+      print('outReconList', res);
+    } catch (e) { print('outReconList', e); }
+  }
+
+  async function reviewDiscrepancy() {
+    try {
+      const id = document.getElementById('recDiscId').value.trim();
+      const notes = document.getElementById('recReviewNotes').value.trim();
+      const supportId = document.getElementById('supActorId').value.trim() || 'support-1';
+      const res = await api('/api/reconciliation/discrepancies/' + encodeURIComponent(id) + '/review', 'POST', {
+        supportId,
+        notes
+      });
+      print('outReconList', res);
+    } catch (e) { print('outReconList', e); }
+  }
+
+  // Initialize dates & active billers on load
+  (function init() {
+    const today = new Date().toISOString().slice(0, 10);
+    document.getElementById('admPromoStart').value = today;
+    document.getElementById('admPromoEnd').value = today;
+    document.getElementById('repDate').value = today;
+    document.getElementById('recDay').value = today;
+    loadActiveBillers().catch(() => {});
+  })();
+</script>
+</body>
+</html>

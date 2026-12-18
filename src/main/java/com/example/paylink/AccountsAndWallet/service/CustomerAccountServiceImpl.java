@@ -13,8 +13,10 @@ import com.example.paylink.AccountsAndWallet.model.VerificationTier;
 import com.example.paylink.AccountsAndWallet.model.Wallet;
 import com.example.paylink.AccountsAndWallet.repository.CustomerRepository;
 import com.example.paylink.AccountsAndWallet.repository.VerificationLevelRepository;
+import com.example.paylink.audit.service.AuditLogService;
 import java.math.BigDecimal;
 import java.time.Instant;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,14 +30,25 @@ public class CustomerAccountServiceImpl implements CustomerAccountService {
     private final CustomerRepository customerRepository;
     private final VerificationLevelRepository verificationLevelRepository;
     private final AccountLimitsProperties properties;
+    private final AuditLogService auditLogService;
 
     public CustomerAccountServiceImpl(
             CustomerRepository customerRepository,
             VerificationLevelRepository verificationLevelRepository,
             AccountLimitsProperties properties) {
+        this(customerRepository, verificationLevelRepository, properties, null);
+    }
+
+    @Autowired
+    public CustomerAccountServiceImpl(
+            CustomerRepository customerRepository,
+            VerificationLevelRepository verificationLevelRepository,
+            AccountLimitsProperties properties,
+            AuditLogService auditLogService) {
         this.customerRepository = customerRepository;
         this.verificationLevelRepository = verificationLevelRepository;
         this.properties = properties;
+        this.auditLogService = auditLogService;
     }
 
     @Override
@@ -88,8 +101,51 @@ public class CustomerAccountServiceImpl implements CustomerAccountService {
     public CustomerResponse upgradeVerificationLevel(String customerId) {
         Customer customer = findCustomerOrThrow(customerId);
         VerificationLevel verifiedLevel = findVerificationLevelOrThrow(VerificationTier.VERIFIED);
+        String prevTier = customer.getVerificationTier().name();
         customer.upgradeTo(verifiedLevel);
         Customer saved = customerRepository.save(customer);
+        if (auditLogService != null) {
+            auditLogService.record(
+                    customerId, "CUSTOMER", "CUSTOMER_VERIFICATION_UPGRADED",
+                    "CUSTOMER", customer.getCustomerId(), null, prevTier, "VERIFIED",
+                    "Customer upgraded verification tier from " + prevTier + " to VERIFIED");
+        }
+        return mapToResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public CustomerResponse blockCustomer(
+            String customerId, String reason, Instant blockedUntil, String actorId) {
+        Customer customer = findCustomerOrThrow(customerId);
+        String prevStatus = customer.getAccountStatus().name();
+        customer.block(reason, blockedUntil);
+        Customer saved = customerRepository.save(customer);
+        if (auditLogService != null) {
+            String actor = (actorId == null || actorId.isBlank()) ? "SUPPORT" : actorId.trim();
+            auditLogService.record(
+                    actor, "SUPPORT", "ACCOUNT_BLOCKED",
+                    "CUSTOMER", customer.getCustomerId(), null, prevStatus, "BLOCKED", reason);
+        }
+        return mapToResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public CustomerResponse unblockCustomer(String customerId, String reason, String actorId) {
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Unblock reason must not be blank");
+        }
+        Customer customer = findCustomerOrThrow(customerId);
+        String prevStatus = customer.getAccountStatus().name();
+        customer.unblock();
+        Customer saved = customerRepository.save(customer);
+        if (auditLogService != null) {
+            String actor = (actorId == null || actorId.isBlank()) ? "SUPPORT" : actorId.trim();
+            auditLogService.record(
+                    actor, "SUPPORT", "ACCOUNT_UNBLOCKED",
+                    "CUSTOMER", customer.getCustomerId(), null, prevStatus, "ACTIVE", reason);
+        }
         return mapToResponse(saved);
     }
 

@@ -15,11 +15,13 @@ import com.example.paylink.AccountsAndWallet.model.WalletOwnerType;
 import com.example.paylink.AccountsAndWallet.repository.LedgerEntryRepository;
 import com.example.paylink.AccountsAndWallet.repository.WalletRepository;
 import com.example.paylink.AccountsAndWallet.service.LedgerBalanceCalculator.DerivedBalances;
+import com.example.paylink.audit.service.AuditLogService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,14 +36,25 @@ public class WalletLedgerServiceImpl implements WalletLedgerService {
     private final WalletRepository walletRepository;
     private final LedgerEntryRepository ledgerEntryRepository;
     private final LedgerBalanceCalculator balanceCalculator;
+    private final AuditLogService auditLogService;
 
     public WalletLedgerServiceImpl(
             WalletRepository walletRepository,
             LedgerEntryRepository ledgerEntryRepository,
             LedgerBalanceCalculator balanceCalculator) {
+        this(walletRepository, ledgerEntryRepository, balanceCalculator, null);
+    }
+
+    @Autowired
+    public WalletLedgerServiceImpl(
+            WalletRepository walletRepository,
+            LedgerEntryRepository ledgerEntryRepository,
+            LedgerBalanceCalculator balanceCalculator,
+            AuditLogService auditLogService) {
         this.walletRepository = walletRepository;
         this.ledgerEntryRepository = ledgerEntryRepository;
         this.balanceCalculator = balanceCalculator;
+        this.auditLogService = auditLogService;
     }
 
     @Override
@@ -120,6 +133,19 @@ public class WalletLedgerServiceImpl implements WalletLedgerService {
                         "Wallet not found for customer: " + customerId));
         return ledgerEntryRepository
                 .findByWallet_WalletIdOrderByOccurredAtAscEntryIdAsc(wallet.getWalletId())
+                .stream()
+                .map(this::mapToEntryResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<LedgerEntryResponse> getEntriesByPaymentReference(String paymentReference) {
+        if (paymentReference == null || paymentReference.isBlank()) {
+            return List.of();
+        }
+        return ledgerEntryRepository
+                .findByPaymentReferenceOrderByOccurredAtAscEntryIdAsc(paymentReference.trim())
                 .stream()
                 .map(this::mapToEntryResponse)
                 .toList();
@@ -400,6 +426,7 @@ public class WalletLedgerServiceImpl implements WalletLedgerService {
 
         try {
             LedgerEntry saved = ledgerEntryRepository.saveAndFlush(entry);
+            recordAuditForLedgerEntry(saved, wallet);
             return mapToEntryResponse(saved);
         } catch (DataIntegrityViolationException ex) {
             return ledgerEntryRepository.findByEventReference(normalizedEventRef)
@@ -572,5 +599,28 @@ public class WalletLedgerServiceImpl implements WalletLedgerService {
                 entry.getEventReference(),
                 entry.getDescription(),
                 entry.getOccurredAt());
+    }
+
+    private void recordAuditForLedgerEntry(LedgerEntry entry, Wallet wallet) {
+        if (auditLogService == null) {
+            return;
+        }
+        String actorId = wallet.getOwnerId() != null ? wallet.getOwnerId() : wallet.getWalletId();
+        String actorRole = wallet.getOwnerType() != null ? wallet.getOwnerType().name() : "SYSTEM";
+        String reason = entry.getDescription() != null && !entry.getDescription().isBlank()
+                ? entry.getDescription()
+                : "Wallet ledger entry " + entry.getEntryType().name()
+                        + (entry.getPaymentReference() != null
+                                ? " for payment " + entry.getPaymentReference() : "");
+        auditLogService.record(
+                actorId,
+                actorRole,
+                "LEDGER_" + entry.getEntryType().name(),
+                "WALLET_LEDGER",
+                entry.getEntryId(),
+                entry.getAmount(),
+                null,
+                entry.getEventReference(),
+                reason);
     }
 }

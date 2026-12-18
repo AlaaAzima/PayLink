@@ -12,19 +12,18 @@ import java.util.Objects;
  */
 public class AmountLimitHandler implements FraudCheckHandler {
 
-    private final BigDecimal minAmount;
-    private final BigDecimal maxAmount;
+    private final FraudProperties fraudProperties;
     private FraudCheckHandler next;
 
     public AmountLimitHandler(FraudProperties fraudProperties) {
-        Objects.requireNonNull(fraudProperties, "FraudProperties must not be null");
+        this.fraudProperties = Objects.requireNonNull(fraudProperties, "FraudProperties must not be null");
         FraudProperties.SingleLimit singleLimit = Objects.requireNonNull(
                 fraudProperties.getSingleLimit(), "SingleLimit configuration must not be null");
-        this.minAmount = singleLimit.getMinAmount();
-        this.maxAmount = singleLimit.getMaxAmount();
-        FraudValidation.validatePositiveRequestAmount(this.minAmount, "Minimum single limit");
-        FraudValidation.validatePositiveRequestAmount(this.maxAmount, "Maximum single limit");
-        if (this.maxAmount.compareTo(this.minAmount) < 0) {
+        BigDecimal minAmount = singleLimit.getMinAmount();
+        BigDecimal maxAmount = singleLimit.getMaxAmount();
+        FraudValidation.validatePositiveRequestAmount(minAmount, "Minimum single limit");
+        FraudValidation.validatePositiveRequestAmount(maxAmount, "Maximum single limit");
+        if (maxAmount.compareTo(minAmount) < 0) {
             throw new IllegalArgumentException(
                     "Maximum single limit must not be less than minimum single limit");
         }
@@ -39,6 +38,9 @@ public class AmountLimitHandler implements FraudCheckHandler {
     public FraudCheckResult check(FraudCheckRequest request) {
         FraudValidation.validateRequest(request);
         BigDecimal amount = request.amount();
+        FraudProperties.SingleLimit singleLimit = fraudProperties.getSingleLimit();
+        BigDecimal minAmount = singleLimit.getMinAmount();
+        BigDecimal maxAmount = singleLimit.getMaxAmount();
 
         if (amount.compareTo(minAmount) < 0) {
             return new FraudCheckResult(false, "Payment amount is below the minimum limit");
