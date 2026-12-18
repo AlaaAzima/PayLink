@@ -25,10 +25,18 @@ k6 run performance/k6/paylink-nfr2-load-test.js
 ```
 
 ### Option B — k6 via Docker (No Host Install Required)
+Against the Docker Compose stack (recommended on Windows/macOS Docker Desktop):
+```powershell
+Get-Content performance\k6\paylink-nfr2-load-test.js -Raw | docker run --rm -i --network paylink_default -e PAYLINK_BASE_URL=http://app:8080 grafana/k6 run -
+```
+On Linux with host networking:
 ```bash
 docker run --rm --network host -i grafana/k6 run - < performance/k6/paylink-nfr2-load-test.js
 ```
-*(On Windows/macOS Docker Desktop, pass `-e PAYLINK_BASE_URL=http://host.docker.internal:8080` instead of `--network host`.)*
+Against an app running directly on the host (e.g., from IntelliJ on port `8080`) on Windows/macOS:
+```powershell
+Get-Content performance\k6\paylink-nfr2-load-test.js -Raw | docker run --rm -i --add-host=host.docker.internal:host-gateway -e PAYLINK_BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
+```
 
 ### Configurable Environment Overrides
 - `PAYLINK_BASE_URL` (default: `http://localhost:8080`)

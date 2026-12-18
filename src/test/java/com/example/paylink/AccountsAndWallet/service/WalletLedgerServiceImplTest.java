@@ -192,10 +192,6 @@ class WalletLedgerServiceImplTest {
 
     @Test
     void creditPlatformFeeAndBalanceShouldUsePlatformWallet() {
-        when(walletRepository.findByOwnerForUpdate(
-                WalletOwnerType.PLATFORM,
-                PlatformWalletInitializer.PAYLINK_REVENUE_SYSTEM_CODE))
-                .thenReturn(Optional.of(platformWallet));
         when(ledgerEntryRepository.findByEventReference("FEE:PAY-1"))
                 .thenReturn(Optional.empty());
         when(ledgerEntryRepository.saveAndFlush(any(LedgerEntry.class)))
