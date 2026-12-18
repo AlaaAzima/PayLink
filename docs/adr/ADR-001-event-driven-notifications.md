@@ -1,9 +1,11 @@
 # ADR-001: Event-Driven Notifications Architecture
 
-- **Status:** Accepted
-- **Date:** 2026-12-15
+- **Status:** Accepted (Phase 2 Initial Baseline — Evolved to RabbitMQ Broker in [ADR-003](ADR-003-module-communication-and-rabbitmq-evolution.md))
+- **Date:** 2026-12-15 (Updated 2026-12-18)
 - **Module:** Notifications (`com.example.paylink.notification`)
 - **Related Requirements:** `FR-22`, `FR-23`, Student Brief §2.6, §2.7 (Hard Case #5), §3.1, §3.4, Team Decision `Q6`
+
+> **Evolution Note (2026-12-18):** The Payment Processing module (`com.example.paylink.payment`), Flyway migrations (`V1__initial_schema.sql`, `V2__reconciliation.sql`), and RabbitMQ broker integration (`paylink.events` topic exchange) are now implemented. In runtime/Docker Compose (`paylink.messaging.broker.enabled=true`), `RabbitPaymentOutcomePublisher` relays committed `PaymentOutcomeEvent` messages after commit to RabbitMQ and `RabbitPaymentOutcomeConsumer` dispatches them into `NotificationServiceImpl` with DLQ support, exactly realizing Section 6 of this ADR. See [ADR-003](ADR-003-module-communication-and-rabbitmq-evolution.md) for the broker topology and Reconciliation integration.
 
 ---
 

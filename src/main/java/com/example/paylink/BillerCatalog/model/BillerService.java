@@ -18,30 +18,31 @@ public class BillerService {
     private String name;
 
     @Column(nullable = false)
-     private String requiredInputFields;
+    private String requiredInputFields;
 
-     private BigDecimal minPayment = BigDecimal.valueOf(5) ;
-     private BigDecimal maxPayment = BigDecimal.valueOf(10000) ;
+    private BigDecimal minPayment = BigDecimal.valueOf(5);
+    private BigDecimal maxPayment = BigDecimal.valueOf(10000);
 
-     @Column(nullable = false)
+    @Column(nullable = false)
     private boolean inquirySupported;
 
-     private boolean enabled = true;
+    private boolean enabled = true;
 
-     @ManyToOne(optional = false)
-     @JoinColumn(name = "biller_id", nullable = false)
-     private Biller biller;
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "biller_id", nullable = false)
+    private Biller biller;
 
-     public BillerService(){
-         this.serviceId = UUID.randomUUID().toString();
-     }
-     public BillerService(String name,
-                          Biller biller,
-                          BigDecimal minPayment,
-                          BigDecimal maxPayment,
-                          String requiredInputFields,
-                          boolean inquirySupported,
-                          boolean enabled ) {
+    public BillerService() {
+        this.serviceId = UUID.randomUUID().toString();
+    }
+
+    public BillerService(String name,
+            Biller biller,
+            BigDecimal minPayment,
+            BigDecimal maxPayment,
+            String requiredInputFields,
+            boolean inquirySupported,
+            boolean enabled) {
         this.serviceId = UUID.randomUUID().toString();
         this.name = name;
         this.biller = biller;
@@ -50,57 +51,70 @@ public class BillerService {
         this.requiredInputFields = requiredInputFields;
         this.inquirySupported = inquirySupported;
         this.enabled = enabled;
-     }
+    }
 
-     // getters and setters
-     public String getServiceId() {
+    // getters and setters
+    public String getServiceId() {
         return serviceId;
     }
+
     public void setServiceId(String serviceId) {
         this.serviceId = serviceId;
     }
+
     public String getName() {
         return name;
     }
+
     public void setName(String name) {
         this.name = name;
     }
+
     public String getRequiredInputFields() {
         return requiredInputFields;
     }
+
     public void setRequiredInputFields(String requiredInputFields) {
-         this.requiredInputFields = requiredInputFields;
+        this.requiredInputFields = requiredInputFields;
     }
 
     public BigDecimal getMinPayment() {
         return minPayment;
     }
+
     public void setMinPayment(BigDecimal minPayment) {
         this.minPayment = minPayment;
     }
+
     public BigDecimal getMaxPayment() {
         return maxPayment;
     }
+
     public void setMaxPayment(BigDecimal maxPayment) {
-         this.maxPayment = maxPayment;
+        this.maxPayment = maxPayment;
     }
+
     public boolean isInquirySupported() {
         return inquirySupported;
     }
+
     public void setInquirySupported(boolean inquirySupported) {
         this.inquirySupported = inquirySupported;
     }
+
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
     }
+
     public Biller getBiller() {
         return biller;
     }
+
     public void setBiller(Biller biller) {
         this.biller = biller;
     }
 
     public boolean isEnabled() {
-         return enabled;
+        return enabled;
     }
 }

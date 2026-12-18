@@ -5,6 +5,7 @@ import com.example.paylink.notification.service.NotificationService;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -30,6 +31,10 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * </ul>
  */
 @Component
+@ConditionalOnProperty(
+        prefix = "paylink.messaging.broker",
+        name = "enabled",
+        havingValue = "false")
 public class PaymentOutcomeNotificationListener {
 
     private static final Logger log =

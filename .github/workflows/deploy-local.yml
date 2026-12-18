@@ -1,0 +1,53 @@
+name: PayLink Local Deployment (Self-Hosted Runner)
+
+# Requires a registered GitHub Actions self-hosted runner on a local team machine with Docker
+# Engine / Docker Compose v2 running, and repository variable SELF_HOSTED_DEPLOY_ENABLED=true
+# before automatic deploys on push to main will run. See docs/deployment-and-rollback.md.
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  deploy-local:
+    runs-on: self-hosted
+    if: github.event_name == 'workflow_dispatch' || vars.SELF_HOSTED_DEPLOY_ENABLED == 'true'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Snapshot Previous Working Images for Rollback
+        run: |
+          mkdir -p .deploy
+          if docker image inspect paylink-backend:local >/dev/null 2>&1; then
+            docker tag paylink-backend:local paylink-backend:previous
+          fi
+          if [ -f .deploy/current_sha.txt ]; then
+            cp .deploy/current_sha.txt .deploy/previous_sha.txt
+          fi
+          echo "${{ github.sha }}" > .deploy/current_sha.txt
+
+      - name: Validate Compose File
+        run: docker compose config --quiet
+
+      - name: Build and Start Full Stack via Docker Compose
+        run: |
+          docker compose build
+          docker compose up -d
+
+      - name: Wait for Application Health Check
+        run: |
+          echo "Waiting for http://localhost:8080/actuator/health ..."
+          for i in $(seq 1 30); do
+            RESPONSE=$(curl -sf http://localhost:8080/actuator/health || true)
+            if echo "$RESPONSE" | grep -q '"status":"UP"'; then
+              echo "PayLink healthy on attempt $i: $RESPONSE"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Health check failed after 150s"
+          docker compose ps
+          docker compose logs --tail=80 app
+          exit 1

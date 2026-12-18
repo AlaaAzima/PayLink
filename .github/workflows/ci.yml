@@ -27,8 +27,40 @@ jobs:
       - name: Lint code with Checkstyle
         run: ./mvnw checkstyle:check
 
-      - name: Build and Run Tests
-        run: ./mvnw clean test
+      - name: Build, Run Tests, and Verify 70% Line Coverage (NFR-6)
+        run: ./mvnw clean test jacoco:check
 
-      - name: Verify Docker Image Build
-        run: docker build -t paylink-backend:ci .
+      - name: Summarize JaCoCo Coverage
+        if: always()
+        run: |
+          python3 -c "
+          import xml.etree.ElementTree as ET, pathlib
+          xml_path = pathlib.Path('target/site/jacoco/jacoco.xml')
+          if not xml_path.exists():
+              print('jacoco.xml not found')
+              raise SystemExit(0)
+          root = ET.parse(xml_path).getroot()
+          for c in root.findall('counter'):
+              cov, miss = int(c.attrib['covered']), int(c.attrib['missed'])
+              tot = cov + miss
+              pct = (cov / tot * 100.0) if tot else 0.0
+              print(f\"{c.attrib['type']}: {cov}/{tot} ({pct:.2f}%)\")
+          "
+
+      - name: Upload JaCoCo Coverage Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-coverage-report
+          path: target/site/jacoco/
+
+      - name: Validate Docker Compose Configuration
+        run: docker compose config --quiet
+
+      - name: Build PayLink Backend Docker Image
+        run: |
+          docker build -t paylink-backend:${{ github.sha }} -t paylink-backend:ci .
+
+      - name: Build Mock Billers Docker Image
+        run: |
+          docker build -t paylink-mock-billers:${{ github.sha }} -t paylink-mock-billers:ci ./mock-billers

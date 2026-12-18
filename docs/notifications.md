@@ -12,15 +12,17 @@ The Notifications module dispatches customer notifications for definitive paymen
 ---
 
 ## 2. Event-Driven Flow & Observer Pattern Usage
-PayLink applies the **Observer** pattern via Spring application events to decouple `Payment Processing` from `Notifications`:
+PayLink applies the **Observer** pattern via domain events (`PaymentOutcomeEvent`) to decouple `Payment Processing` from `Notifications`:
 
-1. **Event Publisher (`Payment Processing`, pending):** Inside an active transaction transitioning a payment to `Completed` or `Failed`, Payment Processing must publish [PaymentOutcomeEvent](file:///d:/programming/Java/PayLink/PayLink/src/main/java/com/example/paylink/notification/event/PaymentOutcomeEvent.java) via `ApplicationEventPublisher`. Events must **never** be published while a payment is `Unknown` (`Q6`).
-2. **Transactional Observer Listener:** [PaymentOutcomeNotificationListener](file:///d:/programming/Java/PayLink/PayLink/src/main/java/com/example/paylink/notification/listener/PaymentOutcomeNotificationListener.java) observes `PaymentOutcomeEvent` with:
-   - `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = false)`
-   - `@Async("notificationTaskExecutor")`
-3. **Isolation Guarantees:**
-   - Rolled-back or non-transactional publications do not trigger notification dispatch (`fallbackExecution = false`).
-   - Exceptions or slowdowns inside notification providers execute after commit on a dedicated async executor and cannot roll back committed payment or ledger changes (Hard Case #5).
+1. **Event Publisher (`PaymentTransactionService`):** Inside an active transaction transitioning a payment to `COMPLETED`, `REFUNDED`, or `REJECTED`, [PaymentTransactionService](file:///d:/programming/Java/PayLink/PayLink/src/main/java/com/example/paylink/payment/service/PaymentTransactionService.java) publishes [PaymentOutcomeEvent](file:///d:/programming/Java/PayLink/PayLink/src/main/java/com/example/paylink/notification/event/PaymentOutcomeEvent.java) via `ApplicationEventPublisher`. Events are **never** published while a payment is `UNKNOWN` (`Q6`).
+2. **Post-Commit RabbitMQ Broker Evolution (`paylink.messaging.broker.enabled=true`, default in runtime & Docker Compose):**
+   - [RabbitPaymentOutcomePublisher](file:///d:/programming/Java/PayLink/PayLink/src/main/java/com/example/paylink/notification/messaging/RabbitPaymentOutcomePublisher.java) (`@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = false)`) relays committed events to RabbitMQ exchange `paylink.events` (routing key `payment.outcome`) serialized via `JacksonJsonMessageConverter`.
+   - [RabbitPaymentOutcomeConsumer](file:///d:/programming/Java/PayLink/PayLink/src/main/java/com/example/paylink/notification/messaging/RabbitPaymentOutcomeConsumer.java) (`@RabbitListener` on durable queue `paylink.notifications.payment-outcome.queue`) invokes `NotificationService.handlePaymentOutcome(event)`, backed by AMQP retry (`3` attempts) and dead-letter queue `paylink.notifications.payment-outcome.dlq`.
+3. **In-Process Observer Mode (`paylink.messaging.broker.enabled=false`, used in H2 tests):**
+   - [PaymentOutcomeNotificationListener](file:///d:/programming/Java/PayLink/PayLink/src/main/java/com/example/paylink/notification/listener/PaymentOutcomeNotificationListener.java) (`@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = false)` + `@Async("notificationTaskExecutor")`) handles events directly in-process when broker mode is disabled.
+4. **Isolation Guarantees:**
+   - Rolled-back or non-transactional publications never trigger notification dispatch (`fallbackExecution = false`).
+   - Provider or broker failures after commit are isolated so they never roll back committed payment or ledger changes (Hard Case #5).
    - Each enabled channel is processed independently so one failing channel (e.g., SMS outage) does not stop another channel (e.g., Push).
 
 ---
@@ -99,8 +101,8 @@ Run the full test suite, build package, and Checkstyle:
 
 ---
 
-## 8. Known Limitations & Missing Integrations
-1. **Payment Processing Publisher Missing:** `src/main/java/com/example/paylink/payment/` is not yet implemented, so live end-to-end payment execution does not publish `PaymentOutcomeEvent` yet.
-2. **Customer Contact Fields Missing:** `Customer` stores only a generic `identifier` and no dedicated phone number, email, or push device token fields; [MockNotificationRecipientResolver](file:///d:/programming/Java/PayLink/PayLink/src/main/java/com/example/paylink/notification/channel/MockNotificationRecipientResolver.java) resolves simulated local destinations until real contact fields are added.
-3. **In-Memory Event Crash Window:** As documented in `ADR-001`, if the JVM crashes strictly between a payment commit and `NotificationServiceImpl` persisting the initial `PENDING` row, the in-memory Spring event is not durably persisted (mitigated later by a Transactional Outbox + message broker).
-4. **Schema Migrations:** PayLink has not yet adopted Flyway or Liquibase migrations (`spring.jpa.hibernate.ddl-auto=update`).
+## 8. Known Limitations & Remaining Gaps
+1. **Customer Contact Fields Missing:** `Customer` stores only a generic `identifier` and no dedicated phone number, email, or push device token fields; [MockNotificationRecipientResolver](file:///d:/programming/Java/PayLink/PayLink/src/main/java/com/example/paylink/notification/channel/MockNotificationRecipientResolver.java) resolves simulated local destinations until real contact fields are added.
+2. **Broker Dispatch Crash Window:** While RabbitMQ provides durable queues once a message reaches the broker, there is still a small crash window between database transaction commit and `RabbitTemplate.convertAndSend` if the JVM terminates mid-handoff (a Transactional Outbox table would eliminate this completely).
+3. **Mock Providers Only:** `MockSmsNotificationSender`, `MockPushNotificationSender`, and `MockEmailNotificationSender` simulate local dispatch without calling external SMS/FCM/SMTP gateways.
+4. **Schema Migrations:** Schema evolution is managed by Flyway (`V1__initial_schema.sql`, `V2__reconciliation.sql`) with `spring.jpa.hibernate.ddl-auto=validate`.
